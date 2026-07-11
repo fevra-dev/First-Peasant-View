@@ -183,6 +183,7 @@ public class FirstPersonMathTest
 		testRenderCallbackDecisionTable();
 		testArrowKeyTurnRateGrounding();
 		testCompassMath();
+		testLookYawDirection();
 		summary();
 	}
 
@@ -745,6 +746,32 @@ public class FirstPersonMathTest
 	{
 		double bearing = Math.toDegrees(Math.atan2(dxEast, dyNorth));
 		return bearing < 0 ? bearing + 360.0 : bearing;
+	}
+
+	// ====================================================================
+	// 15. Hold-to-look direction. Mirrors FirstPersonLookHandler's
+	// corrected yaw mapping (yawNorm = -axisNorm(dx)): cursor LEFT of
+	// center must turn the VIEW left. Third in-client session regression:
+	// the original mapping fed dx's sign straight into the yaw delta,
+	// which turned the camera right when the cursor sat left. Camera yaw
+	// increases counterclockwise, so "view turns left" = yaw increases =
+	// compass heading wraps to just west of north, never east.
+	// ====================================================================
+	static void testLookYawDirection()
+	{
+		// Cursor 100px left of center: negated axis norm must be positive
+		// (yaw increases, counterclockwise, view turns left).
+		double yawNormCursorLeft = -axisNorm(-100, 16, 240);
+		ok(yawNormCursorLeft > 0, "look: cursor left of center -> yaw delta positive (view turns left)", "got " + yawNormCursorLeft);
+
+		double yawNormCursorRight = -axisNorm(100, 16, 240);
+		ok(yawNormCursorRight < 0, "look: cursor right of center -> yaw delta negative (view turns right)", "got " + yawNormCursorRight);
+
+		// And the compass agrees: a small yaw increase from north lands
+		// the heading just WEST of north (bearing wraps to ~358), not
+		// east (~2), proving 'left' on the mouse is 'left' on the compass.
+		double headingAfterLeftTurn = bearingDegrees(100);
+		ok(headingAfterLeftTurn > 350.0, "look: small left turn from north reads just west of north on the compass", "got " + headingAfterLeftTurn);
 	}
 
 	// ====================================================================

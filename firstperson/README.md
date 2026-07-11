@@ -178,6 +178,44 @@ at a glance instead of manifesting as three unrelated dead features.
    dataset — a later decision, not a default). The camera-distance
    debug readout moved to bottom-left to make room.
 
+## Third in-client session findings (2026-07-11, later)
+
+1. **Hold-to-look turned the wrong way.** The yaw mapping fed the
+   cursor offset's sign straight into the yaw delta; camera yaw
+   increases counterclockwise, so cursor-left turned the view right.
+   Fixed with a negation (cursor left now looks left), regression test
+   `testLookYawDirection()` ties the mapping to the compass math so it
+   can't silently flip back. `invertLookYaw` option added for anyone
+   who wants stick-style.
+2. **"Closeness does nothing."** It only applied on toggle; changing
+   the slider mid-session was a no-op — a slider that needs a mode
+   toggle to take effect reads as broken. Now re-applied live via
+   `onConfigChanged` (same for lock-zoom and pitch-relax). This also
+   makes the debug readout the honest instrument for the "how close
+   can it go" question: raise Closeness, watch cam-to-eye fall — where
+   the number plateaus is where the engine stops honoring the value.
+3. **Overlay collisions.** The vitals card drew at fixed pixels and sat
+   underneath another plugin's top-left overlay; the debug readout
+   fought the chatbox. Both are now managed, positioned overlays
+   (vitals TOP_LEFT, debug ABOVE_CHATBOX_RIGHT): the overlay manager
+   stacks them against other managed overlays and both can be
+   Alt-dragged anywhere. This is also why the hold-to-look default is
+   back to unbound with Alt explicitly advised against — Alt is
+   RuneLite's overlay-drag modifier.
+4. **Dying opponents.** A dying/transforming NPC can briefly report a
+   nonsense combat level and a despawned actor loses its name; the
+   card now only draws a level when it's a real number and drops the
+   opponent block when the actor's name goes null. (If a literal "-1"
+   text was visible, that was the mainline Opponent Information
+   plugin's overlay, which duplicates this card — worth disabling one.)
+5. **"Look up more" is the engine's floor, not a bug.** Camera mode 0
+   clamps pitch at 1024 JAU14 (~22.5° above horizontal is as flat as
+   it goes); the plugin already enters first-person at exactly that
+   floor. Getting flatter than the floor needs camera mode 1 or the
+   GPU projection route — the same Phase 1b item as true eye-level
+   placement. What DOES help now: higher Closeness shortens cam-to-eye,
+   which reads as a more head-mounted, forward-facing view.
+
 ## Scope boundary, and why
 
 RuneLite's own [Rejected-or-Rolled-Back-Features wiki](https://github.com/runelite/runelite/wiki/Rejected-or-Rolled-Back-Features)

@@ -109,11 +109,11 @@ public interface FirstPersonConfig extends Config
 	@ConfigItem(
 		keyName = "lookKey",
 		name = "Hold to look",
-		description = "Hold this key for the cursor offset from center to steer the camera. Release and the cursor does nothing, click and walk normally. Defaults to Alt: non-printing (nothing typed into chat), unused by the game, comfortable to hold"
+		description = "Hold this key for the cursor offset from center to steer the camera. Release and the cursor does nothing, click and walk normally. Pick a comfortable key near your movement hand (2 or C work well; bare keys also type into the chat entry line, harmless but visible). Avoid Alt — RuneLite uses Alt-drag to move overlays like the vitals card"
 	)
 	default Keybind lookKey()
 	{
-		return Keybind.ALT;
+		return Keybind.NOT_SET;
 	}
 
 	@ConfigItem(
@@ -163,6 +163,16 @@ public interface FirstPersonConfig extends Config
 		description = "Flips up/down"
 	)
 	default boolean invertLookPitch()
+	{
+		return false;
+	}
+
+	@ConfigItem(
+		keyName = "invertLookYaw",
+		name = "Invert look yaw",
+		description = "Flips left/right. Default off: cursor left of center looks left"
+	)
+	default boolean invertLookYaw()
 	{
 		return false;
 	}

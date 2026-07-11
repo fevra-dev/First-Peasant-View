@@ -166,6 +166,19 @@ class FirstPersonLookHandler implements Runnable
 		double yawNorm = axisNorm(dx, deadzone, maxRadius);
 		double pitchNorm = axisNorm(dy, deadzone, maxRadius);
 
+		// Natural mapping, corrected after the third in-client session:
+		// cursor left of center must turn the VIEW left. Camera yaw
+		// increases counterclockwise (verified, see CompassMath), so
+		// looking left = yaw increasing, while cursor-left = negative dx.
+		// The previous revision fed dx's sign straight into the yaw
+		// delta, which turned the camera right when the cursor sat left —
+		// backwards in the hand, confirmed by feel. Hence the negation.
+		yawNorm = -yawNorm;
+
+		if (config.invertLookYaw())
+		{
+			yawNorm = -yawNorm;
+		}
 		if (config.invertLookPitch())
 		{
 			pitchNorm = -pitchNorm;

@@ -15,6 +15,7 @@ import net.runelite.client.callback.ClientThread;
 import net.runelite.client.callback.RenderCallbackManager;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
+import net.runelite.client.events.ConfigChanged;
 import net.runelite.client.input.KeyManager;
 import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDescriptor;
@@ -191,6 +192,9 @@ public class FirstPersonPlugin extends Plugin
 	private FirstPersonVitalsOverlay vitalsOverlay;
 
 	@Inject
+	private FirstPersonDebugOverlay debugOverlay;
+
+	@Inject
 	private DrawManager drawManager;
 
 	@Inject
@@ -305,6 +309,7 @@ public class FirstPersonPlugin extends Plugin
 		overlayManager.add(overlay);
 		overlayManager.add(compassOverlay);
 		overlayManager.add(vitalsOverlay);
+		overlayManager.add(debugOverlay);
 		active = false;
 		aimTile = null;
 	}
@@ -317,6 +322,7 @@ public class FirstPersonPlugin extends Plugin
 		overlayManager.remove(overlay);
 		overlayManager.remove(compassOverlay);
 		overlayManager.remove(vitalsOverlay);
+		overlayManager.remove(debugOverlay);
 		aimTile = null;
 	}
 
@@ -437,6 +443,47 @@ public class FirstPersonPlugin extends Plugin
 		if (event.getGameState() != GameState.LOGGED_IN)
 		{
 			aimTile = null;
+		}
+	}
+
+	/**
+	 * Re-apply camera state when settings change while first-person is
+	 * active. Third in-client session finding: Closeness "did nothing"
+	 * because zoom only applied on toggle — a config slider that needs a
+	 * mode toggle to take effect reads as broken. Now the camera follows
+	 * the slider live, and the cam-to-eye debug readout responds in real
+	 * time, which is also the honest way to feel out where the engine
+	 * stops honoring higher values.
+	 */
+	@Subscribe
+	public void onConfigChanged(ConfigChanged event)
+	{
+		if (!"firstperson".equals(event.getGroup()) || !active)
+		{
+			return;
+		}
+
+		switch (event.getKey())
+		{
+			case "zoomCloseness":
+			case "lockZoom":
+				clientThread.invoke(() ->
+				{
+					if (config.lockZoom())
+					{
+						applyInnerZoom();
+					}
+					else
+					{
+						restoreZoomDefaults();
+					}
+				});
+				break;
+			case "relaxPitch":
+				clientThread.invoke(() -> client.setCameraPitchRelaxerEnabled(config.relaxPitch()));
+				break;
+			default:
+				break;
 		}
 	}
 

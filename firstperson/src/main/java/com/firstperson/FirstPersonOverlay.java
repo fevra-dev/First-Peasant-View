@@ -6,7 +6,6 @@ import java.awt.Polygon;
 import java.awt.RenderingHints;
 import javax.inject.Inject;
 import net.runelite.api.Client;
-import net.runelite.api.Player;
 import net.runelite.api.coords.LocalPoint;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.Perspective;
@@ -51,11 +50,6 @@ class FirstPersonOverlay extends Overlay
 		if (config.showLookRadius() && plugin.getLookHandler().isLookHeld())
 		{
 			renderLookRadius(graphics);
-		}
-
-		if (config.showCameraDistanceDebug())
-		{
-			renderCameraDistanceDebug(graphics);
 		}
 
 		return null;
@@ -126,69 +120,4 @@ class FirstPersonOverlay extends Overlay
 		graphics.fillOval(dotX - 3, dotY - 3, 6, 6);
 	}
 
-	/**
-	 * Reconciles two unit systems with no public conversion between them: the
-	 * native camera zoom VarClientID scalar (opaque, the actual position it
-	 * produces is computed by Jagex's closed engine scripts, not exposed by
-	 * any open RuneLite source) versus 117HD's NEAR_PLANE = 50
-	 * (FirstPersonPlugin.GPU_NEAR_PLANE, confirmed against the real
-	 * HdPlugin.java). Sidesteps the zoom black box entirely: measures the
-	 * actual live camera-to-eye distance using already-verified position
-	 * APIs, in the same local-coordinate units NEAR_PLANE uses.
-	 *
-	 * AXIS CORRECTION, found by this very readout in the first in-client
-	 * session (it reported an impossible 84-tile distance): a previous
-	 * revision mapped getCameraY() as height and getCameraZ() as
-	 * horizontal, inferred from Zoinkwiz's code. Wrong. The authoritative
-	 * source is Perspective#localToCanvasCpu's camera subtraction, which
-	 * lines the axes up directly: getCameraX()/getCameraY() are the two
-	 * HORIZONTAL axes (matching LocalPoint#getX()/getY()), and
-	 * getCameraZ() is HEIGHT (matching getTileHeight()'s axis, negative
-	 * upward). The old mapping subtracted a horizontal coordinate from a
-	 * height, producing scene-sized garbage distances.
-	 *
-	 * The 0.9f eye-height fraction below is an unverified guess, not
-	 * measured, expect to recalibrate by eye against the readout.
-	 */
-	private void renderCameraDistanceDebug(Graphics2D graphics)
-	{
-		Player local = client.getLocalPlayer();
-		if (local == null)
-		{
-			return;
-		}
-
-		LocalPoint lp = local.getLocalLocation();
-		int groundZ = Perspective.getTileHeight(client, lp, client.getTopLevelWorldView().getPlane());
-		int eyeZ = groundZ - Math.round(local.getLogicalHeight() * 0.9f);
-
-		double dxEast = client.getCameraX() - lp.getX();
-		double dyNorth = client.getCameraY() - lp.getY();
-		double dzHeight = client.getCameraZ() - eyeZ;
-
-		double distanceLocalUnits = Math.sqrt(dxEast * dxEast + dyNorth * dyNorth + dzHeight * dzHeight);
-		double distanceTiles = distanceLocalUnits / Perspective.LOCAL_TILE_SIZE;
-		double marginVsNearPlane = distanceLocalUnits - FirstPersonPlugin.GPU_NEAR_PLANE;
-
-		String line1 = String.format("cam-to-eye: %.0f units (%.2f tiles)", distanceLocalUnits, distanceTiles);
-		String line2 = String.format("117HD near-plane margin: %.0f units", marginVsNearPlane);
-		// Override-detector state, so a stuck detector is visible in one
-		// glance instead of manifesting as three unrelated dead features.
-		String line3 = String.format("yaw a/t: %d/%d  pitch a/t: %d/%d  streak %d  grace %d  override: %s",
-			client.getCameraYaw(), client.getCameraYawTarget(),
-			client.getCameraPitch(), client.getCameraPitchTarget(),
-			plugin.getOverrideStreak(), plugin.getOverrideGraceFrames(),
-			plugin.isCameraOverridden() ? "YES" : "no");
-
-		// Bottom-left: the vitals card owns top-left now, and a diagnostic
-		// belongs at the edge of attention anyway.
-		int x = client.getViewportXOffset() + 10;
-		int y = client.getViewportYOffset() + client.getViewportHeight() - 56;
-
-		graphics.setColor(marginVsNearPlane < 0 ? Palette.SIGNAL_RED : Palette.LEAF_GREEN);
-		graphics.drawString(line1, x, y);
-		graphics.drawString(line2, x, y + 16);
-		graphics.setColor(plugin.isCameraOverridden() ? Palette.SIGNAL_RED : Palette.withAlpha(Palette.PAPER, 200));
-		graphics.drawString(line3, x, y + 32);
-	}
 }

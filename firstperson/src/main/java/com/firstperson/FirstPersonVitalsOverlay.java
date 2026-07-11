@@ -46,7 +46,6 @@ import net.runelite.client.util.Text;
  */
 class FirstPersonVitalsOverlay extends Overlay
 {
-	private static final int MARGIN = 8;
 	private static final int PAD = 8;
 	private static final int CARD_WIDTH = 176;
 	private static final int BAR_HEIGHT = 6;
@@ -73,7 +72,12 @@ class FirstPersonVitalsOverlay extends Overlay
 		this.client = client;
 		this.plugin = plugin;
 		this.config = config;
-		setPosition(OverlayPosition.DYNAMIC);
+		// A managed, positioned overlay (not DYNAMIC): the overlay manager
+		// stacks it against other managed overlays instead of letting them
+		// pile up, and the player can Alt-drag it anywhere. Third
+		// in-client session finding: a fixed-pixel card sat underneath
+		// another plugin's top-left overlay with no way out.
+		setPosition(OverlayPosition.TOP_LEFT);
 		setLayer(OverlayLayer.ABOVE_SCENE);
 	}
 
@@ -92,7 +96,10 @@ class FirstPersonVitalsOverlay extends Overlay
 		}
 
 		trackOpponent(local);
+		// Despawned actors lose their name; drop the block rather than
+		// render a "?" card for a corpse that no longer exists.
 		boolean showOpponent = lastOpponent != null
+			&& lastOpponent.getName() != null
 			&& System.currentTimeMillis() - lastOpponentSeenMs < OPPONENT_LINGER_MS;
 
 		graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
@@ -101,8 +108,9 @@ class FirstPersonVitalsOverlay extends Overlay
 		FontMetrics fm = graphics.getFontMetrics();
 		int lineHeight = fm.getAscent();
 
-		int x = client.getViewportXOffset() + MARGIN;
-		int y = client.getViewportYOffset() + MARGIN;
+		// Positioned overlay: graphics origin is the card's own corner.
+		int x = 0;
+		int y = 0;
 
 		int selfBlockHeight = PAD + lineHeight + LINE_GAP + BAR_ROW_HEIGHT + LINE_GAP + BAR_ROW_HEIGHT + PAD;
 		int opponentBlockHeight = showOpponent ? 1 + PAD + lineHeight + LINE_GAP + BAR_ROW_HEIGHT + PAD : 0;
@@ -145,12 +153,18 @@ class FirstPersonVitalsOverlay extends Overlay
 			graphics.drawLine(innerX, cursorY, innerX + innerWidth, cursorY);
 			cursorY += 1 + PAD;
 
-			String oppName = Text.removeTags(lastOpponent.getName() != null ? lastOpponent.getName() : "?");
-			String oppLevel = Integer.toString(lastOpponent.getCombatLevel());
+			String oppName = Text.removeTags(lastOpponent.getName());
+			// A dying/transforming NPC can briefly report a nonsense
+			// combat level; only draw it while it's a real number.
+			int oppCombat = lastOpponent.getCombatLevel();
 			graphics.setColor(Palette.withAlpha(Palette.PAPER, 220));
 			graphics.drawString(oppName, innerX, cursorY + lineHeight - 1);
-			graphics.setColor(Palette.withAlpha(Palette.PAPER, 140));
-			graphics.drawString(oppLevel, innerX + innerWidth - fm.stringWidth(oppLevel), cursorY + lineHeight - 1);
+			if (oppCombat > 0)
+			{
+				String oppLevel = Integer.toString(oppCombat);
+				graphics.setColor(Palette.withAlpha(Palette.PAPER, 140));
+				graphics.drawString(oppLevel, innerX + innerWidth - fm.stringWidth(oppLevel), cursorY + lineHeight - 1);
+			}
 			cursorY += lineHeight + LINE_GAP;
 
 			if (lastOpponentHealthFraction >= 0)
