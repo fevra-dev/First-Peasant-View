@@ -1,0 +1,45 @@
+package com.firstperson;
+
+import java.awt.Color;
+
+/**
+ * The plugin's entire color vocabulary, in one place. Braun-derived warm
+ * neutrals (Rams: color as function, one accent per view) chosen to sit
+ * inside RuneScape's parchment-and-gold aesthetic rather than fight it.
+ *
+ * Rules this file enforces by construction:
+ * - One accent: AMBER, and it means exactly one thing — "where you are
+ *   pointing/steering" (compass caret, look-steering dot). Nothing else
+ *   may be amber.
+ * - Marks and text are aged paper, never pure white: pure #FFFFFF reads
+ *   as UI chrome laid over the scene; paper reads as part of the world.
+ * - Surfaces are warm black, never pure black or cool gray.
+ * - Red and green appear only in the diagnostic readout, as function
+ *   (inside/clear of the near plane), never as decoration.
+ */
+final class Palette
+{
+	/** Aged paper — primary marks, letters, ticks, tile outlines. */
+	static final Color PAPER = new Color(0xD4, 0xCC, 0xBC);
+
+	/** Warm black — strip and panel surfaces. */
+	static final Color WARM_BLACK = new Color(0x0A, 0x09, 0x07);
+
+	/** The single accent: dial-illumination amber. Pointing/steering only. */
+	static final Color AMBER = new Color(0xE8, 0xA0, 0x20);
+
+	/** Diagnostic "inside near plane" — function, not decoration. */
+	static final Color SIGNAL_RED = new Color(0xD6, 0x45, 0x45);
+
+	/** Diagnostic "clear of near plane". */
+	static final Color LEAF_GREEN = new Color(0x6F, 0xA8, 0x4C);
+
+	private Palette()
+	{
+	}
+
+	static Color withAlpha(Color base, int alpha)
+	{
+		return new Color(base.getRed(), base.getGreen(), base.getBlue(), alpha);
+	}
+}

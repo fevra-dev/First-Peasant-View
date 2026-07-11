@@ -1,0 +1,8 @@
+.DS_Store
+build/
+.gradle/
+*.class
+*.zip
+
+# local prototype with its own .git history; superseded by fps-movement/ in this repo
+fps-movement-dev/
