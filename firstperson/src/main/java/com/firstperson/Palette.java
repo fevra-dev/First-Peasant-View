@@ -51,6 +51,15 @@ final class Palette
 	 */
 	static final Color RESULT_YELLOW = new Color(0xD4, 0xB8, 0x00);
 
+	/**
+	 * Prayer bar fill. Muted cyan — a cold color, normally against the
+	 * warm-palette rule, allowed here precisely because prayer's
+	 * established in-game identity IS blue: color as function means
+	 * matching the meaning players already know, desaturated to sit
+	 * quietly. Nothing else in the plugin may be blue.
+	 */
+	static final Color PRAYER_CYAN = new Color(0x7A, 0xB0, 0xBE);
+
 	private Palette()
 	{
 	}

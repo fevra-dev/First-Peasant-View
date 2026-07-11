@@ -120,24 +120,27 @@ class FirstPersonRenderCallback implements RenderCallback
 		return shouldDraw(
 			plugin.isActive(),
 			config.hideOwnModel(),
-			isLocalPlayerRenderable,
-			plugin.isCameraOverridden()
+			isLocalPlayerRenderable
 		);
 	}
 
 	/**
 	 * Pure decision function, no RuneLite types, so it's directly unit
 	 * testable from FirstPersonMathTest.java without stubbing the API.
-	 * Model reappears during a detected cutscene/forced-camera sequence
-	 * (see FirstPersonPlugin's own javadoc on override detection): the
-	 * game may expect to show your character during a real cutscene, and
-	 * an invisible player through one would read as broken, not
-	 * intentional, the same reasoning hold-to-look already uses to stand
-	 * down during the same condition.
+	 *
+	 * DECOUPLED from the override detector, second in-client session
+	 * finding: the original design showed the model again during a
+	 * detected camera override so cutscenes would look right, but any
+	 * transient detector wobble (combat camera nudges, pitch pinned at
+	 * its clamp by arrow keys) made the player model flash into view
+	 * mid-play — a constant, jarring cost for a rare, cosmetic benefit.
+	 * Hiding is now unconditional while the plugin is active and the
+	 * option is on. A real cutscene showing an invisible player is the
+	 * accepted trade, documented here so it reads as a decision.
 	 */
-	static boolean shouldDraw(boolean pluginActive, boolean hideOwnModelEnabled, boolean isLocalPlayerRenderable, boolean cameraOverridden)
+	static boolean shouldDraw(boolean pluginActive, boolean hideOwnModelEnabled, boolean isLocalPlayerRenderable)
 	{
-		if (!pluginActive || !hideOwnModelEnabled || !isLocalPlayerRenderable || cameraOverridden)
+		if (!pluginActive || !hideOwnModelEnabled || !isLocalPlayerRenderable)
 		{
 			return true;
 		}

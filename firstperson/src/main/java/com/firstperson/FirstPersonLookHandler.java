@@ -189,6 +189,15 @@ class FirstPersonLookHandler implements Runnable
 		}
 	}
 
+	// Response curve exponent. 1.0 was linear; 1.6 keeps full speed at
+	// full deflection but gives the middle of the stick much finer
+	// control (half deflection turns at ~33% rate instead of 50%), the
+	// standard controller-stick ease that makes small aim corrections
+	// feel deliberate instead of twitchy. Part of the "look should feel
+	// more natural" pass from the second in-client session, together
+	// with the default sensitivity drop from 5 to 3.
+	private static final double RESPONSE_CURVE_EXPONENT = 1.6;
+
 	private static double axisNorm(int offset, int deadzone, int maxRadius)
 	{
 		int magnitude = Math.abs(offset);
@@ -198,6 +207,7 @@ class FirstPersonLookHandler implements Runnable
 		}
 		int span = Math.max(1, maxRadius - deadzone);
 		double t = Math.min(1.0, (magnitude - deadzone) / (double) span);
+		t = Math.pow(t, RESPONSE_CURVE_EXPONENT);
 		return Math.copySign(t, offset);
 	}
 

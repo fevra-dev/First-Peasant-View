@@ -9,6 +9,12 @@ import net.runelite.client.config.Range;
 @ConfigGroup("firstperson")
 public interface FirstPersonConfig extends Config
 {
+	enum LookMode
+	{
+		HOLD,
+		TOGGLE
+	}
+
 	@ConfigItem(
 		keyName = "toggleKey",
 		name = "Toggle key",
@@ -22,11 +28,22 @@ public interface FirstPersonConfig extends Config
 	@ConfigItem(
 		keyName = "lockZoom",
 		name = "Lock zoom to closest",
-		description = "Pushes zoom to the same inner limit the Camera plugin uses, while first-person is active"
+		description = "Pushes zoom in to the configured closeness while first-person is active"
 	)
 	default boolean lockZoom()
 	{
 		return true;
+	}
+
+	@Range(min = 896, max = 2800)
+	@ConfigItem(
+		keyName = "zoomCloseness",
+		name = "Closeness",
+		description = "How far in first-person zooms. 1400 is the Camera plugin's proven expanded limit; higher is untested territory that gets the camera nearer the head and reduces how often walls and trees sit between the camera and your view. The camera-distance debug readout shows the effect live"
+	)
+	default int zoomCloseness()
+	{
+		return 1800;
 	}
 
 	@ConfigItem(
@@ -99,15 +116,25 @@ public interface FirstPersonConfig extends Config
 		return Keybind.ALT;
 	}
 
+	@ConfigItem(
+		keyName = "lookMode",
+		name = "Look mode",
+		description = "Hold: steer only while the look key is held. Toggle: tap the look key to enter look mode, tap again to leave — no held key needed"
+	)
+	default LookMode lookMode()
+	{
+		return LookMode.HOLD;
+	}
+
 	@Range(min = 1, max = 10)
 	@ConfigItem(
 		keyName = "lookSensitivity",
 		name = "Look sensitivity",
-		description = "Turn rate at full cursor deflection"
+		description = "Turn rate at full cursor deflection. Default 3 (~54°/sec at full deflection), with a response curve that keeps small corrections fine"
 	)
 	default int lookSensitivity()
 	{
-		return 5;
+		return 3;
 	}
 
 	@ConfigItem(
@@ -117,7 +144,7 @@ public interface FirstPersonConfig extends Config
 	)
 	default int lookDeadzonePixels()
 	{
-		return 12;
+		return 16;
 	}
 
 	@ConfigItem(
@@ -146,6 +173,16 @@ public interface FirstPersonConfig extends Config
 		description = "Draws the deadzone and max-turn circles while the look key is held"
 	)
 	default boolean showLookRadius()
+	{
+		return true;
+	}
+
+	@ConfigItem(
+		keyName = "showVitalsCard",
+		name = "Show vitals card",
+		description = "Quiet card top-left: your hitpoints, prayer, and combat level, plus your opponent's name, level, and health while in combat. Reads only what the game already shows elsewhere"
+	)
+	default boolean showVitalsCard()
 	{
 		return true;
 	}

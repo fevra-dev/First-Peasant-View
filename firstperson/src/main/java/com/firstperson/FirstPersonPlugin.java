@@ -144,7 +144,6 @@ public class FirstPersonPlugin extends Plugin
 	// confirmed manual-camera-drag false-positive risk documented above.
 	private static final int JAU14_FULL_CIRCLE = 16384;
 	private static final int YAW_OVERRIDE_THRESHOLD_RAW = 800; // ~17.6 degrees, JAU14
-	private static final int PITCH_OVERRIDE_THRESHOLD_RAW = 400; // JAU14
 	private static final int OVERRIDE_CONFIRM_FRAMES = 8;
 
 	// Frames after activation during which the override detector stays
@@ -189,6 +188,9 @@ public class FirstPersonPlugin extends Plugin
 	private FirstPersonCompassOverlay compassOverlay;
 
 	@Inject
+	private FirstPersonVitalsOverlay vitalsOverlay;
+
+	@Inject
 	private DrawManager drawManager;
 
 	@Inject
@@ -215,6 +217,16 @@ public class FirstPersonPlugin extends Plugin
 	private boolean cameraOverridden;
 	private int overrideGraceFrames;
 
+	// YAW ONLY, second in-client session finding: pitch is clamped by the
+	// engine at both ends of its range (floor 1024, ceiling varies with
+	// the relaxer), and holding arrow-down pins actual pitch at the floor
+	// while the target can sit beyond it — a permanent, legitimate
+	// divergence that latched "override" and made the player model flash
+	// back into view at pitch extremes and in combat. The exact clamp
+	// bounds aren't knowable from open source, so rather than guess them,
+	// pitch is dropped from the detector entirely: real cutscenes and
+	// forced-camera sequences essentially always move yaw too, and yaw
+	// wraps instead of clamping, so it has no boundary false-positive.
 	private final Runnable overrideTracker = () ->
 	{
 		if (overrideGraceFrames > 0)
@@ -229,11 +241,7 @@ public class FirstPersonPlugin extends Plugin
 		int targetYaw = client.getCameraYawTarget();
 		int yawDiff = circularDiff(actualYaw, targetYaw, JAU14_FULL_CIRCLE);
 
-		int actualPitch = client.getCameraPitch();
-		int targetPitch = client.getCameraPitchTarget();
-		int pitchDiff = Math.abs(actualPitch - targetPitch);
-
-		boolean diverged = yawDiff > YAW_OVERRIDE_THRESHOLD_RAW || pitchDiff > PITCH_OVERRIDE_THRESHOLD_RAW;
+		boolean diverged = yawDiff > YAW_OVERRIDE_THRESHOLD_RAW;
 
 		overrideStreak = diverged ? overrideStreak + 1 : 0;
 		boolean wasOverridden = cameraOverridden;
@@ -264,13 +272,23 @@ public class FirstPersonPlugin extends Plugin
 		@Override
 		public void hotkeyPressed()
 		{
-			lookHandler.setLookHeld(true);
+			if (config.lookMode() == FirstPersonConfig.LookMode.TOGGLE)
+			{
+				lookHandler.setLookHeld(!lookHandler.isLookHeld());
+			}
+			else
+			{
+				lookHandler.setLookHeld(true);
+			}
 		}
 
 		@Override
 		public void hotkeyReleased()
 		{
-			lookHandler.setLookHeld(false);
+			if (config.lookMode() == FirstPersonConfig.LookMode.HOLD)
+			{
+				lookHandler.setLookHeld(false);
+			}
 		}
 	};
 
@@ -286,6 +304,7 @@ public class FirstPersonPlugin extends Plugin
 		keyManager.registerKeyListener(toggleListener);
 		overlayManager.add(overlay);
 		overlayManager.add(compassOverlay);
+		overlayManager.add(vitalsOverlay);
 		active = false;
 		aimTile = null;
 	}
@@ -297,6 +316,7 @@ public class FirstPersonPlugin extends Plugin
 		keyManager.unregisterKeyListener(toggleListener);
 		overlayManager.remove(overlay);
 		overlayManager.remove(compassOverlay);
+		overlayManager.remove(vitalsOverlay);
 		aimTile = null;
 	}
 
@@ -385,9 +405,16 @@ public class FirstPersonPlugin extends Plugin
 	 */
 	private void applyInnerZoom()
 	{
-		client.setVarcIntValue(VarClientID.CAMERA_ZOOM_SMALL_MAX, INNER_ZOOM_LIMIT);
-		client.setVarcIntValue(VarClientID.CAMERA_ZOOM_BIG_MAX, INNER_ZOOM_LIMIT);
-		client.runScript(ScriptID.CAMERA_DO_ZOOM, INNER_ZOOM_LIMIT, INNER_ZOOM_LIMIT);
+		// Closeness beyond CameraConfig.INNER_ZOOM_LIMIT (1400) is
+		// unproven territory — no shipped plugin pushes past it — but the
+		// distance-debug readout measured ~700 local units of headroom
+		// against 117HD's near plane at 1400, so the config exposes it.
+		// The limit varcs must be raised to at least the requested value
+		// or the zoom script clamps back down to them.
+		int zoom = config.zoomCloseness();
+		client.setVarcIntValue(VarClientID.CAMERA_ZOOM_SMALL_MAX, zoom);
+		client.setVarcIntValue(VarClientID.CAMERA_ZOOM_BIG_MAX, zoom);
+		client.runScript(ScriptID.CAMERA_DO_ZOOM, zoom, zoom);
 	}
 
 	private void restoreZoomDefaults()

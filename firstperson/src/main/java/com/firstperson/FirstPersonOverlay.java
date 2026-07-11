@@ -180,8 +180,10 @@ class FirstPersonOverlay extends Overlay
 			plugin.getOverrideStreak(), plugin.getOverrideGraceFrames(),
 			plugin.isCameraOverridden() ? "YES" : "no");
 
+		// Bottom-left: the vitals card owns top-left now, and a diagnostic
+		// belongs at the edge of attention anyway.
 		int x = client.getViewportXOffset() + 10;
-		int y = client.getViewportYOffset() + 20;
+		int y = client.getViewportYOffset() + client.getViewportHeight() - 56;
 
 		graphics.setColor(marginVsNearPlane < 0 ? Palette.SIGNAL_RED : Palette.LEAF_GREEN);
 		graphics.drawString(line1, x, y);

@@ -126,6 +126,58 @@ The debug overlay also gained a third line (actual/target yaw+pitch,
 override streak, grace count, verdict) so a stuck detector is visible
 at a glance instead of manifesting as three unrelated dead features.
 
+## Second in-client session findings (2026-07-11)
+
+1. **Player model flashing into view in combat and at pitch extremes.**
+   Two compounding causes, both fixed: the override detector watched
+   pitch, but the engine clamps pitch at both ends of its range —
+   holding arrow-down pins actual pitch at the floor while the target
+   can sit beyond it, a legitimate permanent divergence the detector
+   read as a cutscene. Pitch is now dropped from the detector entirely
+   (yaw wraps instead of clamping, so it has no boundary false
+   positive; real cutscenes essentially always move yaw too). And
+   own-model hiding is fully decoupled from the detector: the
+   cutscene-reappear coupling bought a rare cosmetic nicety at the cost
+   of constant mid-play flashes. A real cutscene showing an invisible
+   player is the accepted trade.
+2. **"Walls and tree foliage still get in the way."** Investigated the
+   render callbacks for per-frame proximity culling of scenery: not
+   possible with the current public API. `RenderCallback`'s own javadoc
+   confirms `addEntity` receives only *temporary* entities (players,
+   npcs, projectiles, spotanims), while `drawTile`/`drawObject`
+   decisions for static scenery are made **at scene upload on the
+   maploader thread** — frozen until the next scene load, so they can't
+   track a moving camera. What actually helps: getting the camera
+   closer (less world between camera and eye). The zoom is now
+   configurable past the Camera plugin's proven 1400 limit
+   (`zoomCloseness`, default 1800, max 2800 — the distance-debug
+   readout measured ~700 local units of near-plane headroom at 1400,
+   so there's real room). Proper through-wall handling is a Phase 1b
+   GPU-pipeline question, tracked there.
+3. **Look feel** ("should be more natural"): default sensitivity
+   dropped 5 → 3 (54°/sec at full deflection — the initial 90°/sec was
+   within 2% of Zoinkwiz's shipped rate, but a real hand on a real
+   mouse wanted roughly half; the test suite records this as a
+   deliberate deviation so nobody "corrects" it back). A 1.6-exponent
+   response curve gives fine control through the middle of the radius
+   with full speed still available at the edge. Deadzone default 12 →
+   16 px. New `lookMode` option: HOLD (original) or TOGGLE (tap to
+   enter look mode, tap to leave — no held key).
+4. **Vitals card** (`showVitalsCard`, on by default, top-left): own
+   name, combat level, hitpoints and prayer bars, plus opponent name,
+   level, and health bar while in combat (3s linger so it doesn't
+   strobe between attacks; health via the same
+   `getHealthRatio/getHealthScale` mechanism as the vanilla overhead
+   bar, cached like Opponent Information does). The Rams reading of
+   the three candidate mockups: the flat dark card, not the
+   gold-ornate frame — restated in this plugin's warm tokens. Two
+   mockup elements deliberately omitted for honesty: the actor
+   portrait (no public API renders an arbitrary actor to an image, and
+   the opponent is centered on screen anyway) and the "% weakness" row
+   (no in-client data source; would mean bundling an external
+   dataset — a later decision, not a default). The camera-distance
+   debug readout moved to bottom-left to make room.
+
 ## Scope boundary, and why
 
 RuneLite's own [Rejected-or-Rolled-Back-Features wiki](https://github.com/runelite/runelite/wiki/Rejected-or-Rolled-Back-Features)

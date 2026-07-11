@@ -149,12 +149,19 @@ public class FirstPersonMathTest
 		return Math.min(diff, range - diff);
 	}
 
+	// Mirrors FirstPersonLookHandler exactly, including the 1.6 response
+	// curve added in the second look-feel pass: full speed at full
+	// deflection, finer control through the middle (0.5 deflection turns
+	// at ~0.33 rate, not 0.5).
+	static final double RESPONSE_CURVE_EXPONENT = 1.6;
+
 	static double axisNorm(int offset, int deadzone, int maxRadius)
 	{
 		int magnitude = Math.abs(offset);
 		if (magnitude <= deadzone) return 0;
 		int span = Math.max(1, maxRadius - deadzone);
 		double t = Math.min(1.0, (magnitude - deadzone) / (double) span);
+		t = Math.pow(t, RESPONSE_CURVE_EXPONENT);
 		return Math.copySign(t, offset);
 	}
 
@@ -411,9 +418,23 @@ public class FirstPersonMathTest
 		ok(axisNorm(500, 12, 220) == 1.0, "axisNorm beyond max radius clamps to 1.0", "got " + axisNorm(500, 12, 220));
 		ok(axisNorm(-13, 12, 220) < 0.0, "axisNorm negative direction < 0", "got " + axisNorm(-13, 12, 220));
 		ok(axisNorm(-220, 12, 220) == -1.0, "axisNorm negative max == -1.0", "got " + axisNorm(-220, 12, 220));
+		// Response curve: half deflection turns at t^1.6 ≈ 0.33, not 0.5 —
+		// fine control in the middle, full speed only at the edge.
 		int mid = (12 + 220) / 2;
 		double midNorm = axisNorm(mid, 12, 220);
-		ok(Math.abs(midNorm - 0.5) < 0.01, "axisNorm is linear (midpoint ≈ 0.5)", "got " + midNorm);
+		double expectedMid = Math.pow(0.5, RESPONSE_CURVE_EXPONENT);
+		ok(Math.abs(midNorm - expectedMid) < 0.01, "axisNorm curve: midpoint ≈ 0.33 (finer mid-range control)", "got " + midNorm + " expected " + expectedMid);
+		ok(midNorm < 0.5, "axisNorm curve: midpoint is gentler than linear", "got " + midNorm);
+		// Monotonic: more deflection never turns slower.
+		boolean monotonic = true;
+		double prev = 0;
+		for (int off = 12; off <= 220; off++)
+		{
+			double v = axisNorm(off, 12, 220);
+			if (v < prev) { monotonic = false; break; }
+			prev = v;
+		}
+		ok(monotonic, "axisNorm curve: strictly non-decreasing across the whole range", "");
 		ok(axisNorm(1, 0, 100) > 0.0, "axisNorm with zero deadzone responds immediately", "");
 	}
 
@@ -519,9 +540,14 @@ public class FirstPersonMathTest
 	// of the 4 boolean inputs is checked, not just a few representative
 	// cases, given this gates something visually significant.
 	// ====================================================================
-	static boolean renderCallbackShouldDraw(boolean pluginActive, boolean hideOwnModelEnabled, boolean isLocalPlayerRenderable, boolean cameraOverridden)
+	// 3 inputs now, not 4: the cameraOverridden input was removed after
+	// the second in-client session — coupling model-hiding to the
+	// override detector made the player model flash into view on any
+	// transient detector wobble (combat nudges, pitch pinned at its
+	// clamp). Hiding is unconditional while active+enabled.
+	static boolean renderCallbackShouldDraw(boolean pluginActive, boolean hideOwnModelEnabled, boolean isLocalPlayerRenderable)
 	{
-		if (!pluginActive || !hideOwnModelEnabled || !isLocalPlayerRenderable || cameraOverridden)
+		if (!pluginActive || !hideOwnModelEnabled || !isLocalPlayerRenderable)
 		{
 			return true;
 		}
@@ -531,34 +557,29 @@ public class FirstPersonMathTest
 	static void testRenderCallbackDecisionTable()
 	{
 		// The ONE combination that should ever hide anything: plugin
-		// active, feature on, this IS the local player, no override.
-		ok(!renderCallbackShouldDraw(true, true, true, false), "hides local player when active+enabled+override-free", "");
+		// active, feature on, this IS the local player.
+		ok(!renderCallbackShouldDraw(true, true, true), "hides local player when active+enabled", "");
 
-		// Every other combination must draw (return true). Exhaustive,
-		// not sampled: flips each of the other 3 inputs off one at a
-		// time from the one hiding case, then covers the remaining
-		// combinations for completeness.
-		ok(renderCallbackShouldDraw(false, true, true, false), "plugin inactive: still draws even with hideOwnModel on", "");
-		ok(renderCallbackShouldDraw(true, false, true, false), "hideOwnModel off: still draws even while active", "");
-		ok(renderCallbackShouldDraw(true, true, false, false), "not the local player renderable: always draws (NPCs, other players, objects unaffected)", "");
-		ok(renderCallbackShouldDraw(true, true, true, true), "camera overridden (cutscene): local player reappears even with everything else set to hide", "");
+		// Every other combination must draw (return true).
+		ok(renderCallbackShouldDraw(false, true, true), "plugin inactive: still draws even with hideOwnModel on", "");
+		ok(renderCallbackShouldDraw(true, false, true), "hideOwnModel off: still draws even while active", "");
+		ok(renderCallbackShouldDraw(true, true, false), "not the local player renderable: always draws (NPCs, other players, objects unaffected)", "");
 
-		// Full exhaustive sweep of all 16 combinations: exactly one
+		// Full exhaustive sweep of all 8 combinations: exactly one
 		// should hide, the rest must draw. Catches any future edit that
 		// accidentally changes the logic to hide in more than one case.
 		int hideCount = 0;
-		for (int i = 0; i < 16; i++)
+		for (int i = 0; i < 8; i++)
 		{
 			boolean a = (i & 1) != 0;
 			boolean b = (i & 2) != 0;
 			boolean c = (i & 4) != 0;
-			boolean d = (i & 8) != 0;
-			if (!renderCallbackShouldDraw(a, b, c, d))
+			if (!renderCallbackShouldDraw(a, b, c))
 			{
 				hideCount++;
 			}
 		}
-		ok(hideCount == 1, "exactly one of 16 input combinations hides the model, all others draw", "got " + hideCount + " hiding combinations");
+		ok(hideCount == 1, "exactly one of 8 input combinations hides the model, all others draw", "got " + hideCount + " hiding combinations");
 	}
 
 	// ====================================================================
@@ -593,16 +614,19 @@ public class FirstPersonMathTest
 		double zoinkwizDegreesPerSecond = zoinkwizJau14PerSecond / JAU14_FULL_CIRCLE * 360.0;
 		ok(Math.abs(zoinkwizDegreesPerSecond - 87.89) < 0.01, "Zoinkwiz's real default arrow-key rate is ~87.9 degrees/sec", "got " + zoinkwizDegreesPerSecond);
 
-		// This project's own number, at the DEFAULT config sensitivity
-		// (5 out of 10, i.e. half of the documented 180 deg/sec max).
-		double thisProjectDefaultDegreesPerSecond = 5.0 / 10.0 * 180.0;
-		ok(thisProjectDefaultDegreesPerSecond == 90.0, "this project's default-sensitivity rate is 90 degrees/sec", "got " + thisProjectDefaultDegreesPerSecond);
-
-		// The actual grounding check: these two independently-derived
-		// numbers should land close together if this project's guess is
-		// reasonable, not wildly off in either direction.
-		double percentDifference = Math.abs(thisProjectDefaultDegreesPerSecond - zoinkwizDegreesPerSecond) / zoinkwizDegreesPerSecond * 100.0;
-		ok(percentDifference < 5.0, "this project's default look rate is within 5% of Zoinkwiz's real shipped default (not proof it feels right, but not an ungrounded guess either)", "difference=" + String.format("%.2f", percentDifference) + "%");
+		// Grounding history: the initial default (5/10 = 90 deg/sec)
+		// landed within 2% of Zoinkwiz's shipped rate — good company for
+		// a first guess. Then a real person moved a real mouse (second
+		// in-client session) and asked for roughly half that. The default
+		// is now 3/10 = 54 deg/sec at full deflection, a deliberate,
+		// hands-on-tested deviation from the prior art, recorded here so
+		// nobody "corrects" it back toward the calculated number. The
+		// 180 deg/sec ceiling at sensitivity 10 is unchanged.
+		double thisProjectDefaultDegreesPerSecond = 3.0 / 10.0 * 180.0;
+		ok(thisProjectDefaultDegreesPerSecond == 54.0, "default-sensitivity (3) rate is 54 degrees/sec, chosen by feel in-client", "got " + thisProjectDefaultDegreesPerSecond);
+		ok(thisProjectDefaultDegreesPerSecond < zoinkwizDegreesPerSecond, "default is deliberately slower than Zoinkwiz's 87.9 deg/sec (user-tested preference)", "");
+		double maxDegreesPerSecond = 10.0 / 10.0 * 180.0;
+		ok(maxDegreesPerSecond == 180.0, "sensitivity 10 ceiling remains 180 degrees/sec", "got " + maxDegreesPerSecond);
 	}
 
 	// ====================================================================
