@@ -62,18 +62,18 @@ class FirstPersonDebugOverlay extends Overlay
 		setLayer(OverlayLayer.ABOVE_SCENE);
 	}
 
-	@Override
-	public Dimension render(Graphics2D graphics)
+	/**
+	 * Live camera-to-eye distance in local units, or -1 when no player is
+	 * loaded. Static and shared: the render path below uses it every
+	 * frame, and FirstPersonPlugin uses it for the one-shot [FPV] log
+	 * lines after a Closeness change. Must run on the client thread.
+	 */
+	static double camToEyeUnits(Client client)
 	{
-		if (!plugin.isActive() || !config.showCameraDistanceDebug())
-		{
-			return null;
-		}
-
 		Player local = client.getLocalPlayer();
 		if (local == null)
 		{
-			return null;
+			return -1;
 		}
 
 		LocalPoint lp = local.getLocalLocation();
@@ -84,7 +84,23 @@ class FirstPersonDebugOverlay extends Overlay
 		double dyNorth = client.getCameraY() - lp.getY();
 		double dzHeight = client.getCameraZ() - eyeZ;
 
-		double distanceLocalUnits = Math.sqrt(dxEast * dxEast + dyNorth * dyNorth + dzHeight * dzHeight);
+		return Math.sqrt(dxEast * dxEast + dyNorth * dyNorth + dzHeight * dzHeight);
+	}
+
+	@Override
+	public Dimension render(Graphics2D graphics)
+	{
+		if (!plugin.isActive() || !config.showCameraDistanceDebug())
+		{
+			return null;
+		}
+
+		double distanceLocalUnits = camToEyeUnits(client);
+		if (distanceLocalUnits < 0)
+		{
+			return null;
+		}
+
 		double distanceTiles = distanceLocalUnits / Perspective.LOCAL_TILE_SIZE;
 		double marginVsNearPlane = distanceLocalUnits - FirstPersonPlugin.GPU_NEAR_PLANE;
 

@@ -5,13 +5,18 @@ import java.awt.Graphics2D;
 import java.awt.Polygon;
 import java.awt.RenderingHints;
 import javax.inject.Inject;
+import java.awt.FontMetrics;
 import net.runelite.api.Client;
+import net.runelite.api.MenuEntry;
+import net.runelite.api.Point;
 import net.runelite.api.coords.LocalPoint;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.Perspective;
+import net.runelite.client.ui.FontManager;
 import net.runelite.client.ui.overlay.Overlay;
 import net.runelite.client.ui.overlay.OverlayLayer;
 import net.runelite.client.ui.overlay.OverlayPosition;
+import net.runelite.client.util.Text;
 
 class FirstPersonOverlay extends Overlay
 {
@@ -52,7 +57,84 @@ class FirstPersonOverlay extends Overlay
 			renderLookRadius(graphics);
 		}
 
+		if (config.showActionLabel() && !client.isMenuOpen() && !plugin.getLookHandler().isLookHeld())
+		{
+			renderActionLabel(graphics);
+		}
+
 		return null;
+	}
+
+	/**
+	 * The crosshair action label from the UX mockups ("Chop Oak tree"):
+	 * names what a left-click would do right now, as a quiet paper label
+	 * riding below-right of the cursor. Reads the client's own live menu
+	 * (Client#getMenu()#getMenuEntries(), the current non-deprecated
+	 * path; the top entry — last in the array — is the left-click
+	 * action), so it can never disagree with what a click actually does.
+	 * Display only.
+	 *
+	 * Deliberately silent for plain walking and cancel (signal, not
+	 * noise), while the right-click menu is open (the menu already shows
+	 * everything), and while steering with hold-to-look (you're
+	 * navigating, not aiming a click; it returns on release).
+	 */
+	private void renderActionLabel(Graphics2D graphics)
+	{
+		MenuEntry[] entries = client.getMenu().getMenuEntries();
+		if (entries.length == 0)
+		{
+			return;
+		}
+		MenuEntry top = entries[entries.length - 1];
+		String option = Text.removeTags(top.getOption());
+		if (!shouldShowAction(option))
+		{
+			return;
+		}
+		String target = Text.removeTags(top.getTarget());
+		String label = target.isEmpty() ? option : option + " " + target;
+
+		Point mouse = client.getMouseCanvasPosition();
+		if (mouse == null || (mouse.getX() == -1 && mouse.getY() == -1))
+		{
+			return;
+		}
+
+		graphics.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+		graphics.setFont(FontManager.getRunescapeSmallFont());
+		FontMetrics fm = graphics.getFontMetrics();
+
+		int textWidth = fm.stringWidth(label);
+		int boxWidth = textWidth + 12;
+		int boxHeight = fm.getHeight() + 6;
+
+		// Below-right of the pointer, clamped to the viewport so it never
+		// runs off screen at the edges.
+		int x = mouse.getX() + 14;
+		int y = mouse.getY() + 22;
+		int maxX = client.getViewportXOffset() + client.getViewportWidth() - boxWidth - 4;
+		int maxY = client.getViewportYOffset() + client.getViewportHeight() - boxHeight - 4;
+		x = Math.min(x, maxX);
+		y = Math.min(y, maxY);
+
+		graphics.setColor(Palette.withAlpha(Palette.WARM_BLACK, 150));
+		graphics.fillRoundRect(x, y, boxWidth, boxHeight, 8, 8);
+		graphics.setColor(Palette.withAlpha(Palette.PAPER, 220));
+		graphics.drawString(label, x + 6, y + 3 + fm.getAscent());
+	}
+
+	/**
+	 * Pure filter, mirrored in FirstPersonMathTest: only name actions
+	 * worth naming. Plain movement and cancel are the default state of
+	 * the cursor, not information.
+	 */
+	static boolean shouldShowAction(String option)
+	{
+		return option != null
+			&& !option.isEmpty()
+			&& !"Walk here".equals(option)
+			&& !"Cancel".equals(option);
 	}
 
 	private void renderAimTile(Graphics2D graphics)

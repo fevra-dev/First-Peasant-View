@@ -184,6 +184,7 @@ public class FirstPersonMathTest
 		testArrowKeyTurnRateGrounding();
 		testCompassMath();
 		testLookYawDirection();
+		testActionLabelFilter();
 		summary();
 	}
 
@@ -772,6 +773,29 @@ public class FirstPersonMathTest
 		// east (~2), proving 'left' on the mouse is 'left' on the compass.
 		double headingAfterLeftTurn = bearingDegrees(100);
 		ok(headingAfterLeftTurn > 350.0, "look: small left turn from north reads just west of north on the compass", "got " + headingAfterLeftTurn);
+	}
+
+	// ====================================================================
+	// 16. Action-label filter. Mirrors FirstPersonOverlay#shouldShowAction:
+	// only name actions worth naming — plain movement and cancel are the
+	// cursor's default state, not information.
+	// ====================================================================
+	static boolean shouldShowAction(String option)
+	{
+		return option != null
+			&& !option.isEmpty()
+			&& !"Walk here".equals(option)
+			&& !"Cancel".equals(option);
+	}
+
+	static void testActionLabelFilter()
+	{
+		ok(shouldShowAction("Chop down"), "action label: real interaction shows", "");
+		ok(shouldShowAction("Attack"), "action label: attack shows", "");
+		ok(!shouldShowAction("Walk here"), "action label: plain walking is silent", "");
+		ok(!shouldShowAction("Cancel"), "action label: cancel is silent", "");
+		ok(!shouldShowAction(""), "action label: empty option is silent", "");
+		ok(!shouldShowAction(null), "action label: null option is silent", "");
 	}
 
 	// ====================================================================

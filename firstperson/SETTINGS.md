@@ -77,6 +77,7 @@ overlays (including this plugin's cards).
 | **Show nearby on compass** | Actors marked on the strip by direction: **white** = other players, **red** = attackable NPCs, **yellow** = everything else. 25-tile range, nearer = brighter, threats drawn on top. First-person surrenders peripheral vision; this is the replacement. |
 | **Show crosshair** | The small center dot (paper on a dark backing disc — visible on bright sky and dark floors without glow). |
 | **Show vitals card** | Your name, combat level, hitpoints and prayer bars; in combat, your opponent's name, level, and health (numbers like `38/70` where max HP is known from RuneLite's NPC dataset, a percentage where it isn't — players, unlisted NPCs). 3-second linger after combat. **Alt-drag it anywhere.** Overlaps with the mainline *Opponent Information* plugin — run one, not both. |
+| **Show action label** | Quiet label near the cursor naming what a left-click would do ("Chop down Tree") — the crosshair-label concept from the UX mockups. Reads the client's own live menu, so it can't disagree with what a click actually does. Silent for plain walking/cancel, while the right-click menu is open, and while steering with hold-to-look. Overlaps with the core *Tooltips* plugin — run one, not both. |
 | **Show aim tile** / **Aim tile range** | Highlights the walkable tile your camera faces, up to N tiles ahead, stopping at walls. Informational only — you still click to walk. |
 | **Hide own model** | Your character (body, gear, weapon, nameplate) isn't drawn while active. Same mechanism as Entity Hider's "hide local player" — pure draw filter, other players still see you, clicking/combat unaffected. |
 
@@ -85,6 +86,13 @@ overlays (including this plugin's cards).
 | Setting | What it does |
 |---|---|
 | **Show camera distance debug** | Movable panel: cam-to-eye distance (the Closeness instrument), 117HD near-plane margin, and the override-detector's inputs/verdict. A dev tool, off for normal play. |
+
+The plugin also writes greppable `[FPV]` lines to the client log:
+~1.5s after every Closeness change it logs the measured cam-to-eye
+(so sweeping the slider produces the closeness→distance curve
+automatically), and every override-detector flip logs when it fired
+and why — which makes the cutscene/agility check a matter of reading
+the log, not watching the screen.
 
 ## Renderer compatibility
 

@@ -221,6 +221,13 @@ public class FirstPersonPlugin extends Plugin
 	private boolean cameraOverridden;
 	private int overrideGraceFrames;
 
+	// Countdown to a one-shot cam-to-eye log after a Closeness change,
+	// giving the engine time to settle at the new zoom first. Lets the
+	// closeness -> distance curve (and the engine's plateau) be read
+	// straight out of the client log instead of transcribed by hand from
+	// the debug overlay.
+	private int zoomMeasureCountdown;
+
 	// YAW ONLY, second in-client session finding: pitch is clamped by the
 	// engine at both ends of its range (floor 1024, ceiling varies with
 	// the relaxer), and holding arrow-down pins actual pitch at the floor
@@ -233,6 +240,11 @@ public class FirstPersonPlugin extends Plugin
 	// wraps instead of clamping, so it has no boundary false-positive.
 	private final Runnable overrideTracker = () ->
 	{
+		if (zoomMeasureCountdown > 0 && --zoomMeasureCountdown == 0)
+		{
+			logCamToEye("closeness " + config.zoomCloseness());
+		}
+
 		if (overrideGraceFrames > 0)
 		{
 			overrideGraceFrames--;
@@ -253,8 +265,29 @@ public class FirstPersonPlugin extends Plugin
 		if (cameraOverridden && !wasOverridden)
 		{
 			aimTile = null;
+			log.info("[FPV] camera override DETECTED (yaw actual {} target {} diff {})",
+				actualYaw, targetYaw, yawDiff);
+		}
+		else if (!cameraOverridden && wasOverridden)
+		{
+			log.info("[FPV] camera override cleared");
 		}
 	};
+
+	/**
+	 * One greppable log line per measurement, so the closeness plateau
+	 * and the cutscene checks read out of the client log instead of
+	 * being transcribed from screenshots.
+	 */
+	private void logCamToEye(String context)
+	{
+		double units = FirstPersonDebugOverlay.camToEyeUnits(client);
+		if (units >= 0)
+		{
+			log.info("[FPV] {} -> cam-to-eye {} units ({} tiles), pitch {} (distance varies with pitch)",
+				context, Math.round(units), String.format("%.2f", units / 128.0), client.getCameraPitch());
+		}
+	}
 
 	private static int circularDiff(int a, int b, int range)
 	{
@@ -472,6 +505,8 @@ public class FirstPersonPlugin extends Plugin
 					if (config.lockZoom())
 					{
 						applyInnerZoom();
+						// Measure ~1.5s later, once the camera settles.
+						zoomMeasureCountdown = 90;
 					}
 					else
 					{

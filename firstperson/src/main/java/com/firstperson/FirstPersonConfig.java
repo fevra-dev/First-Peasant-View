@@ -188,6 +188,16 @@ public interface FirstPersonConfig extends Config
 	}
 
 	@ConfigItem(
+		keyName = "showActionLabel",
+		name = "Show action label",
+		description = "Quiet label near the cursor naming what a left-click would do (e.g. 'Chop down Tree'). Hidden for plain walking, while the menu is open, and while steering with hold-to-look. Overlaps with the core Tooltips plugin — run one, not both"
+	)
+	default boolean showActionLabel()
+	{
+		return true;
+	}
+
+	@ConfigItem(
 		keyName = "showVitalsCard",
 		name = "Show vitals card",
 		description = "Quiet card top-left: your hitpoints, prayer, and combat level, plus your opponent's name, level, and health while in combat. Reads only what the game already shows elsewhere"
