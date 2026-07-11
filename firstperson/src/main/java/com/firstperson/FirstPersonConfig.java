@@ -188,6 +188,16 @@ public interface FirstPersonConfig extends Config
 	}
 
 	@ConfigItem(
+		keyName = "faceOpponent",
+		name = "Face opponent on attack",
+		description = "When combat starts, turns the camera to face your opponent — the same gesture as the compass snapping north, so fights open oriented. One turn per engagement; you keep full camera control after"
+	)
+	default boolean faceOpponent()
+	{
+		return true;
+	}
+
+	@ConfigItem(
 		keyName = "showActionLabel",
 		name = "Show action label",
 		description = "Quiet label near the cursor naming what a left-click would do (e.g. 'Chop down Tree'). Hidden for plain walking, while the menu is open, and while steering with hold-to-look. Overlaps with the core Tooltips plugin — run one, not both"

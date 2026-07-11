@@ -82,6 +82,18 @@ final class CompassMath
 	}
 
 	/**
+	 * Inverse of bearingDegrees: the camera yaw (JAU14) that faces a
+	 * given compass bearing. Used by face-opponent-on-attack to point the
+	 * camera at what you just engaged, the same way clicking the vanilla
+	 * compass points it north.
+	 */
+	static int yawForBearing(double bearingDegrees)
+	{
+		int bearingJau14 = (int) Math.round(bearingDegrees / 360.0 * JAU14_FULL_CIRCLE);
+		return Math.floorMod(JAU14_FULL_CIRCLE - bearingJau14, JAU14_FULL_CIRCLE);
+	}
+
+	/**
 	 * Edge fade for strip elements: full alpha through the middle, linear
 	 * fade to zero over the outer fadeZone fraction of each side. Input
 	 * fraction is the screenOffsetFraction value, output is 0..1.

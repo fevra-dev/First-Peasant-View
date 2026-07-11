@@ -216,6 +216,38 @@ at a glance instead of manifesting as three unrelated dead features.
    placement. What DOES help now: higher Closeness shortens cam-to-eye,
    which reads as a more head-mounted, forward-facing view.
 
+## Fourth in-client session findings (2026-07-11, evening)
+
+1. **The "pitch floor 1024" claim was wrong — retracted.** The third
+   session's finding #5 asserted camera mode 0 clamps pitch at 1024
+   JAU14. Live debug readouts across nine screenshots show actual pitch
+   reaching ~115 JAU14 and the engine itself pinning pitch *targets* at
+   1 under held arrow-down. That claim came from an unverified
+   recollection about vanilla pitch ranges, not from source — the same
+   failure mode this project has caught twice before, caught again by
+   the instrument built to catch it. Consequence: the first-person
+   entry pitch drops from 1024 to 300, the middle of the band the
+   operator's favorite views actually used (115–623). Near-horizon,
+   genuinely "looking forward."
+2. **Face opponent on attack** (`faceOpponent`, on by default): on a
+   new combat engagement, one yaw-target write turns the camera to
+   face the opponent — the compass-snap gesture, requested from play
+   ("battles should open oriented"). `CompassMath.yawForBearing` is the
+   exact inverse of the compass math and round-trips with it in tests;
+   the override detector gets a grace window while the turn converges.
+   One write per engagement, never continuous — orients, doesn't steer.
+3. **The GPU-plugin freeze was a dev-harness artifact, not ours and
+   not production-relevant**: `AssertionError` inside the base GPU
+   plugin's `FacePrioritySorter` — internal assertions that only
+   execute because the example-plugin run task passed `-ea`. The real
+   launcher runs without assertions. `-ea` removed from the run task:
+   dev now matches production behavior.
+4. **WASD camera control**: deliberately NOT absorbed into this plugin.
+   RuneLite's core Key Remapping plugin already does it well (confirmed
+   live in the session log — it consumes WASD cleanly), most players
+   run it, and duplicating it is accumulation. Documented as the
+   intended pairing in SETTINGS.md instead.
+
 ## Scope boundary, and why
 
 RuneLite's own [Rejected-or-Rolled-Back-Features wiki](https://github.com/runelite/runelite/wiki/Rejected-or-Rolled-Back-Features)

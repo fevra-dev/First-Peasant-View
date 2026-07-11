@@ -3,13 +3,17 @@ package com.firstperson;
 import com.google.inject.Provides;
 import javax.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
+import net.runelite.api.Actor;
 import net.runelite.api.Client;
 import net.runelite.api.GameState;
+import net.runelite.api.NPC;
 import net.runelite.api.Player;
+import net.runelite.api.coords.LocalPoint;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.ScriptID;
 import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.events.GameTick;
+import net.runelite.api.events.InteractingChanged;
 import net.runelite.api.gameval.VarClientID;
 import net.runelite.client.callback.ClientThread;
 import net.runelite.client.callback.RenderCallbackManager;
@@ -161,11 +165,18 @@ public class FirstPersonPlugin extends Plugin
 	// not read that legitimate chase as a cutscene.
 	private static final int OVERRIDE_GRACE_FRAMES = 120;
 
-	// Flattest pitch the vanilla camera allows: 128 in the 2048-space,
-	// = 1024 JAU14. Written once as the pitch target on activation so
-	// entering first-person visibly levels the view toward the horizon;
-	// never fought over afterwards, the player keeps full pitch control.
-	private static final int FIRST_PERSON_PITCH_TARGET = 1024;
+	// Written once as the pitch target on activation so entering
+	// first-person visibly levels the view toward the horizon; never
+	// fought over afterwards, the player keeps full pitch control.
+	//
+	// CORRECTED by live measurement (fourth session): this was 1024 on
+	// the belief that the engine floors pitch at 128 in the 2048-space.
+	// Wrong — the debug readout showed actual pitch reaching ~115 JAU14
+	// and the engine itself pinning pitch targets at 1 when the player
+	// holds arrow-down. The value below sits in the middle of the pitch
+	// band the operator's favorite screenshots actually used (115-623),
+	// biased flat: a near-horizon "looking forward" entry.
+	private static final int FIRST_PERSON_PITCH_TARGET = 300;
 
 	@Inject
 	private Client client;
@@ -520,6 +531,64 @@ public class FirstPersonPlugin extends Plugin
 			default:
 				break;
 		}
+	}
+
+	/**
+	 * Face the opponent when combat starts: one yaw-target write toward
+	 * the actor you just engaged, the same gesture as clicking the
+	 * vanilla compass to face north — native smoothing animates the turn
+	 * and the player keeps full camera control afterwards. Fires only on
+	 * a NEW engagement (InteractingChanged), never continuously, so it
+	 * orients the fight without steering it.
+	 */
+	@Subscribe
+	public void onInteractingChanged(InteractingChanged event)
+	{
+		if (!active || !config.faceOpponent())
+		{
+			return;
+		}
+		Player local = client.getLocalPlayer();
+		if (local == null || event.getSource() != local)
+		{
+			return;
+		}
+		Actor target = event.getTarget();
+		if (!isCombatWorthy(target))
+		{
+			return;
+		}
+		LocalPoint me = local.getLocalLocation();
+		LocalPoint them = target.getLocalLocation();
+		if (me == null || them == null)
+		{
+			return;
+		}
+		int dxEast = them.getX() - me.getX();
+		int dyNorth = them.getY() - me.getY();
+		if (dxEast == 0 && dyNorth == 0)
+		{
+			return;
+		}
+		double bearing = CompassMath.bearingToTarget(dxEast, dyNorth);
+		client.setCameraYawTarget(CompassMath.yawForBearing(bearing));
+		// The engine now chases a target that may sit far from actual;
+		// hold the override detector off while the turn converges.
+		overrideGraceFrames = Math.max(overrideGraceFrames, 90);
+	}
+
+	/**
+	 * Interacting covers talking, trading, and following too. Only treat
+	 * it as combat if the actor could actually fight: any Player, or an
+	 * NPC with a combat level. Shared with the vitals card.
+	 */
+	static boolean isCombatWorthy(Actor actor)
+	{
+		if (actor instanceof NPC)
+		{
+			return actor.getCombatLevel() > 0;
+		}
+		return actor instanceof Player;
 	}
 
 	@Subscribe

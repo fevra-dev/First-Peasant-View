@@ -183,7 +183,7 @@ class FirstPersonVitalsOverlay extends Overlay
 	private void trackOpponent(Player local)
 	{
 		Actor interacting = local.getInteracting();
-		if (isCombatWorthy(interacting))
+		if (FirstPersonPlugin.isCombatWorthy(interacting))
 		{
 			if (interacting != lastOpponent)
 			{
@@ -233,19 +233,6 @@ class FirstPersonVitalsOverlay extends Overlay
 		return Math.round(lastOpponentHealthFraction * 100) + "%";
 	}
 
-	/**
-	 * Interacting covers talking, trading, and following too. Only treat
-	 * it as an opponent if it could actually fight: any Player, or an NPC
-	 * with a combat level. Keeps shopkeepers and quest NPCs off the card.
-	 */
-	private static boolean isCombatWorthy(Actor actor)
-	{
-		if (actor instanceof NPC)
-		{
-			return actor.getCombatLevel() > 0;
-		}
-		return actor instanceof Player;
-	}
 
 	/**
 	 * One bar row: the bar on the left, its numeric label right-aligned

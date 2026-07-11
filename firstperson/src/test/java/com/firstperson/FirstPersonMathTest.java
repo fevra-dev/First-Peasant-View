@@ -185,6 +185,7 @@ public class FirstPersonMathTest
 		testCompassMath();
 		testLookYawDirection();
 		testActionLabelFilter();
+		testFaceOpponentYaw();
 		summary();
 	}
 
@@ -796,6 +797,42 @@ public class FirstPersonMathTest
 		ok(!shouldShowAction("Cancel"), "action label: cancel is silent", "");
 		ok(!shouldShowAction(""), "action label: empty option is silent", "");
 		ok(!shouldShowAction(null), "action label: null option is silent", "");
+	}
+
+	// ====================================================================
+	// 17. Face-opponent yaw. Mirrors CompassMath#yawForBearing, the
+	// inverse of bearingDegrees: given the compass bearing toward an
+	// opponent, the yaw that points the camera at them. Round-trips with
+	// bearingDegrees so the two can never drift apart.
+	// ====================================================================
+	static int yawForBearing(double bearingDeg)
+	{
+		int bearingJau14 = (int) Math.round(bearingDeg / 360.0 * JAU14_FULL_CIRCLE);
+		return Math.floorMod(JAU14_FULL_CIRCLE - bearingJau14, JAU14_FULL_CIRCLE);
+	}
+
+	static void testFaceOpponentYaw()
+	{
+		ok(yawForBearing(0) == 0, "face: opponent due north -> yaw 0", "got " + yawForBearing(0));
+		ok(yawForBearing(90) == 12288, "face: opponent due east -> yaw 12288", "got " + yawForBearing(90));
+		ok(yawForBearing(180) == 8192, "face: opponent due south -> yaw 8192", "got " + yawForBearing(180));
+		ok(yawForBearing(270) == 4096, "face: opponent due west -> yaw 4096", "got " + yawForBearing(270));
+
+		// Round trip: for every bearing, converting to yaw and back must
+		// land on the same bearing (within rounding of one JAU14 unit).
+		boolean roundTrips = true;
+		for (int b = 0; b < 360; b += 5)
+		{
+			double back = bearingDegrees(yawForBearing(b));
+			double diff = Math.abs(signedDeltaDegrees(back, b));
+			if (diff > 0.05) { roundTrips = false; break; }
+		}
+		ok(roundTrips, "face: yawForBearing round-trips with bearingDegrees across the circle", "drift detected");
+
+		// End to end: an NPC standing exactly northeast of me.
+		double bearingNe = bearingToTarget(1, 1); // 45 degrees
+		int yawNe = yawForBearing(bearingNe);
+		ok(yawNe == 16384 - 2048, "face: northeast opponent -> yaw 14336 (45 degrees clockwise of north)", "got " + yawNe);
 	}
 
 	// ====================================================================

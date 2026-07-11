@@ -38,7 +38,11 @@ tasks.register('run', JavaExec) {
 	classpath = sourceSets.test.runtimeClasspath
 	mainClass = pluginMainClass
 
-	jvmArgs "-ea"
+	// No "-ea": with assertions enabled, the base GPU plugin's own
+	// FacePrioritySorter can throw AssertionError mid-frame on weak GPUs
+	// (observed live: Intel Iris 650, froze the session). The production
+	// launcher runs without assertions, so dev matching that is more
+	// representative, not less.
 	args "--developer-mode", "--debug"
 }
 

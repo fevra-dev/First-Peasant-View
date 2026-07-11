@@ -8,7 +8,8 @@ never touches game state — everything here is camera and display only.
 
 | Setting | What it does |
 |---|---|
-| **Toggle key** | Enters/leaves first-person mode. On entry: zoom pushes to your Closeness value, the pitch target levels toward the horizon (the engine's floor — as flat as camera mode 0 allows), and the HUD (compass, vitals, crosshair) appears. On exit everything restores, including your previous zoom. |
+| **Toggle key** | Enters/leaves first-person mode. On entry: zoom pushes to your Closeness value, the pitch target levels to a near-horizon 300 JAU14 (measured from real play — an earlier "the engine floors pitch at 1024" claim was simply wrong; live readouts show actual pitch reaching ~115), and the HUD (compass, vitals, crosshair) appears. On exit everything restores, including your previous zoom. |
+| **Face opponent on attack** | When combat starts, one smooth camera turn to face what you engaged — the compass-snap gesture, so fights open oriented. Never fires mid-fight, never steers; you keep full control after the turn. |
 | **Closeness** | How far in the camera zooms while active. See the deep-dive below — this is the setting that decides how "first-person" it feels. Applies **live**: drag the slider while active and the camera follows. |
 | **Lock zoom to closest** | Keeps the zoom pushed in. Turn off if you want first-person HUD/controls but normal scroll-zoom. |
 | **Relax pitch limit** | Extends how far the camera can pitch *top-down* (overhead). It does **not** let you look flatter than the engine's floor, so it does nothing useful for first-person. Safe to leave off. |
@@ -68,6 +69,13 @@ from 117HD's clip plane (50 units). Positive/green = no clipping risk.
 look `2`). Bare letters/numbers also type into the chat entry line —
 harmless but visible. **Avoid Alt**: RuneLite uses Alt-drag to move
 overlays (including this plugin's cards).
+
+**WASD camera keys:** pair this plugin with RuneLite's core **Key
+Remapping** plugin (WASD → camera arrows) — most players already run
+it, it consumes the keystrokes so nothing types into chat, and
+duplicating it here would be accumulation, not consolidation. The
+combination is the intended full first-person control scheme:
+Key Remapping for coarse turning, hold/toggle-look for aiming.
 
 ## HUD
 
