@@ -8,6 +8,10 @@ import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import javax.inject.Inject;
 import net.runelite.api.Client;
+import net.runelite.api.NPC;
+import net.runelite.api.Player;
+import net.runelite.api.WorldView;
+import net.runelite.api.coords.LocalPoint;
 import net.runelite.client.ui.FontManager;
 import net.runelite.client.ui.overlay.Overlay;
 import net.runelite.client.ui.overlay.OverlayLayer;
@@ -46,6 +50,18 @@ class FirstPersonCompassOverlay extends Overlay
 	private static final Color BACKGROUND = Palette.withAlpha(Palette.WARM_BLACK, 80);
 	private static final Color CARET = Palette.withAlpha(Palette.AMBER, 230);
 	private static final String[] CARDINAL_LETTERS = {"N", "E", "S", "W"};
+
+	/**
+	 * Entity markers ride a thin rail along the strip's bottom edge —
+	 * first-person surrenders peripheral vision, so the compass doubles
+	 * as situational awareness. Color is classification, nothing else:
+	 * players snow white, attackable NPCs signal red, everything else
+	 * result yellow (see Palette). Range-capped so a crowded bank
+	 * doesn't turn the rail into noise.
+	 */
+	private static final int ENTITY_RANGE_TILES = 25;
+	private static final int ENTITY_RANGE_LOCAL = ENTITY_RANGE_TILES << 7; // * LOCAL_TILE_SIZE(128)
+	private static final int ENTITY_DOT_SIZE = 4;
 
 	private final Client client;
 	private final FirstPersonPlugin plugin;
@@ -120,6 +136,11 @@ class FirstPersonCompassOverlay extends Overlay
 			}
 		}
 
+		if (config.showCompassEntities())
+		{
+			renderEntityMarkers(graphics, heading, viewportCenterX, halfWidth, top);
+		}
+
 		// Fixed center caret: a short vertical line just below the strip
 		// pointing up at the current heading. Amber — the plugin's single
 		// accent, reserved for "where you are pointing" (see Palette).
@@ -127,5 +148,86 @@ class FirstPersonCompassOverlay extends Overlay
 		graphics.drawLine(viewportCenterX, top + STRIP_HEIGHT + 2, viewportCenterX, top + STRIP_HEIGHT + 8);
 
 		return null;
+	}
+
+	/**
+	 * Draw order is deliberate: non-attackable NPCs (yellow) first, other
+	 * players (white) over them, attackable NPCs (red) last — a threat
+	 * marker is never buried under a crowd.
+	 */
+	private void renderEntityMarkers(Graphics2D graphics, double heading, int centerX, int halfWidth, int stripTop)
+	{
+		Player local = client.getLocalPlayer();
+		if (local == null)
+		{
+			return;
+		}
+		WorldView wv = client.getTopLevelWorldView();
+		LocalPoint me = local.getLocalLocation();
+		int railY = stripTop + STRIP_HEIGHT - 5;
+
+		for (NPC npc : wv.npcs())
+		{
+			if (npc != null && !npc.isDead() && npc.getCombatLevel() == 0)
+			{
+				drawEntityDot(graphics, heading, me, npc.getLocalLocation(), centerX, halfWidth, railY, Palette.RESULT_YELLOW);
+			}
+		}
+		for (Player player : wv.players())
+		{
+			if (player != null && player != local)
+			{
+				drawEntityDot(graphics, heading, me, player.getLocalLocation(), centerX, halfWidth, railY, Palette.SNOW_WHITE);
+			}
+		}
+		for (NPC npc : wv.npcs())
+		{
+			if (npc != null && !npc.isDead() && npc.getCombatLevel() > 0)
+			{
+				drawEntityDot(graphics, heading, me, npc.getLocalLocation(), centerX, halfWidth, railY, Palette.SIGNAL_RED);
+			}
+		}
+	}
+
+	private void drawEntityDot(Graphics2D graphics, double heading, LocalPoint me, LocalPoint them,
+		int centerX, int halfWidth, int railY, Color color)
+	{
+		if (them == null)
+		{
+			return;
+		}
+		int dxEast = them.getX() - me.getX();
+		int dyNorth = them.getY() - me.getY();
+		if (dxEast == 0 && dyNorth == 0)
+		{
+			return;
+		}
+		long distSq = (long) dxEast * dxEast + (long) dyNorth * dyNorth;
+		if (distSq > (long) ENTITY_RANGE_LOCAL * ENTITY_RANGE_LOCAL)
+		{
+			return;
+		}
+
+		double bearing = CompassMath.bearingToTarget(dxEast, dyNorth);
+		double fraction = CompassMath.screenOffsetFraction(
+			CompassMath.signedDeltaDegrees(bearing, heading), HALF_SPAN_DEG);
+		if (Math.abs(fraction) > 1.0)
+		{
+			return;
+		}
+		double edge = CompassMath.edgeAlpha(fraction, FADE_ZONE);
+		if (edge <= 0)
+		{
+			return;
+		}
+
+		// Nearer reads stronger: linear distance falloff from 230 down to
+		// 120 alpha at the range cap, times the strip's own edge fade.
+		double distFraction = Math.sqrt((double) distSq) / ENTITY_RANGE_LOCAL;
+		int alpha = (int) (edge * (230 - 110 * distFraction));
+
+		int x = centerX + (int) Math.round(fraction * halfWidth);
+		graphics.setColor(Palette.withAlpha(color, alpha));
+		graphics.fillOval(x - ENTITY_DOT_SIZE / 2, railY - ENTITY_DOT_SIZE / 2, ENTITY_DOT_SIZE, ENTITY_DOT_SIZE);
 	}
 }

@@ -6,7 +6,10 @@
       "Bash(./gradlew compileJava --console=plain)",
       "Bash(./gradlew build *)",
       "Bash(./gradlew run *)",
-      "Bash(tee /private/tmp/claude-501/-Users-fevra-Apps-first-peasant-view/2838558d-6982-455d-b816-2ea85b42041a/scratchpad/runelite-run.log)"
+      "Bash(tee /private/tmp/claude-501/-Users-fevra-Apps-first-peasant-view/2838558d-6982-455d-b816-2ea85b42041a/scratchpad/runelite-run.log)",
+      "Bash(git rm *)",
+      "Bash(git add *)",
+      "Bash(git -c user.name=\"fevra\" -c user.email=\"fevra.music@gmail.com\" commit -q --amend --no-edit)"
     ]
   }
 }

@@ -12,7 +12,7 @@ public interface FirstPersonConfig extends Config
 	@ConfigItem(
 		keyName = "toggleKey",
 		name = "Toggle key",
-		description = "Hotkey to switch first-person mode on and off"
+		description = "Hotkey to switch first-person mode on and off. Recommended: F9 or another key OSRS doesn't type into the chatbox (bare letters and numbers work, but also appear in your chat entry line)"
 	)
 	default Keybind toggleKey()
 	{
@@ -80,13 +80,23 @@ public interface FirstPersonConfig extends Config
 	}
 
 	@ConfigItem(
+		keyName = "showCompassEntities",
+		name = "Show nearby on compass",
+		description = "Marks nearby actors on the compass strip by direction: other players white, attackable NPCs red, everything else yellow. Range-capped at 25 tiles. Display only, reads the same actor list every minimap already shows"
+	)
+	default boolean showCompassEntities()
+	{
+		return true;
+	}
+
+	@ConfigItem(
 		keyName = "lookKey",
 		name = "Hold to look",
-		description = "Hold this key for the cursor offset from center to steer the camera. Release and the cursor does nothing, click and walk normally"
+		description = "Hold this key for the cursor offset from center to steer the camera. Release and the cursor does nothing, click and walk normally. Defaults to Alt: non-printing (nothing typed into chat), unused by the game, comfortable to hold"
 	)
 	default Keybind lookKey()
 	{
-		return Keybind.NOT_SET;
+		return Keybind.ALT;
 	}
 
 	@Range(min = 1, max = 10)

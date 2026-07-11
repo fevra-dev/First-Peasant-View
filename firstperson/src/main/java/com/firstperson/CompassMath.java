@@ -68,6 +68,20 @@ final class CompassMath
 	}
 
 	/**
+	 * Compass bearing (degrees, clockwise from north) from me toward a
+	 * target, given the world-axis delta: dxEast = target x - my x
+	 * (positive east), dyNorth = target y - my y (positive north), both
+	 * per WorldArea#canTravelInDirection's verified sign convention.
+	 * atan2(east, north) is bearing by definition: due north (0, +1) is
+	 * 0, due east (+1, 0) is 90.
+	 */
+	static double bearingToTarget(int dxEast, int dyNorth)
+	{
+		double bearing = Math.toDegrees(Math.atan2(dxEast, dyNorth));
+		return bearing < 0 ? bearing + 360.0 : bearing;
+	}
+
+	/**
 	 * Edge fade for strip elements: full alpha through the middle, linear
 	 * fade to zero over the outer fadeZone fraction of each side. Input
 	 * fraction is the screenOffsetFraction value, output is 0..1.

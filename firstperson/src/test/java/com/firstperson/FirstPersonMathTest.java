@@ -702,6 +702,25 @@ public class FirstPersonMathTest
 		ok(edgeAlpha(-1.0, 0.22) == 0.0, "compass: zero alpha at opposite edge", "");
 		double halfFade = edgeAlpha(0.89, 0.22);
 		ok(Math.abs(halfFade - 0.5) < 0.001, "compass: halfway through fade zone = half alpha", "got " + halfFade);
+
+		// Entity-marker bearing: atan2(east, north) with the verified
+		// dx=+1 east / dy=+1 north convention. An NPC due north of me is
+		// bearing 0; due east 90; southwest 225.
+		ok(bearingToTarget(0, 1) == 0.0, "compass entities: target due north -> bearing 0", "got " + bearingToTarget(0, 1));
+		ok(bearingToTarget(1, 0) == 90.0, "compass entities: target due east -> bearing 90", "got " + bearingToTarget(1, 0));
+		ok(bearingToTarget(0, -1) == 180.0, "compass entities: target due south -> bearing 180", "got " + bearingToTarget(0, -1));
+		ok(bearingToTarget(-1, 0) == 270.0, "compass entities: target due west -> bearing 270 (never negative)", "got " + bearingToTarget(-1, 0));
+		ok(Math.abs(bearingToTarget(-1, -1) - 225.0) < 0.001, "compass entities: target southwest -> bearing 225", "got " + bearingToTarget(-1, -1));
+		// End-to-end: facing east (heading 90), an NPC due north (bearing
+		// 0) must land left of center (negative fraction).
+		double npcFraction = screenOffsetFraction(signedDeltaDegrees(bearingToTarget(0, 1), 90.0), 60);
+		ok(npcFraction < 0, "compass entities: facing east, a due-north NPC marks left of the caret", "got " + npcFraction);
+	}
+
+	static double bearingToTarget(int dxEast, int dyNorth)
+	{
+		double bearing = Math.toDegrees(Math.atan2(dxEast, dyNorth));
+		return bearing < 0 ? bearing + 360.0 : bearing;
 	}
 
 	// ====================================================================

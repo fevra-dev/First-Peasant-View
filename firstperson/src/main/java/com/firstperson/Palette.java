@@ -28,11 +28,28 @@ final class Palette
 	/** The single accent: dial-illumination amber. Pointing/steering only. */
 	static final Color AMBER = new Color(0xE8, 0xA0, 0x20);
 
-	/** Diagnostic "inside near plane" — function, not decoration. */
+	/**
+	 * Diagnostic "inside near plane", and compass marker for attackable
+	 * NPCs (combat level &gt; 0) — red = threat, the one meaning red has
+	 * everywhere.
+	 */
 	static final Color SIGNAL_RED = new Color(0xD6, 0x45, 0x45);
 
 	/** Diagnostic "clear of near plane". */
 	static final Color LEAF_GREEN = new Color(0x6F, 0xA8, 0x4C);
+
+	/**
+	 * Compass marker for other players. Braun snow white — deliberately
+	 * brighter than PAPER so player dots read above the tape's own marks.
+	 */
+	static final Color SNOW_WHITE = new Color(0xF5, 0xF2, 0xED);
+
+	/**
+	 * Compass marker for non-attackable NPCs. Braun result yellow (the
+	 * ET-calculator "=" key), kept clearly yellower than AMBER so the
+	 * pointing accent stays unique.
+	 */
+	static final Color RESULT_YELLOW = new Color(0xD4, 0xB8, 0x00);
 
 	private Palette()
 	{

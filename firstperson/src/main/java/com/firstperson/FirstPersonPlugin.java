@@ -7,9 +7,11 @@ import net.runelite.api.Client;
 import net.runelite.api.GameState;
 import net.runelite.api.Player;
 import net.runelite.api.coords.WorldPoint;
+import net.runelite.api.ScriptID;
 import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.events.GameTick;
 import net.runelite.api.gameval.VarClientID;
+import net.runelite.client.callback.ClientThread;
 import net.runelite.client.callback.RenderCallbackManager;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
@@ -145,8 +147,31 @@ public class FirstPersonPlugin extends Plugin
 	private static final int PITCH_OVERRIDE_THRESHOLD_RAW = 400; // JAU14
 	private static final int OVERRIDE_CONFIRM_FRAMES = 8;
 
+	// Frames after activation during which the override detector stays
+	// disarmed. Two reasons, both found in the first in-client session:
+	// (1) until the player has moved the camera at least once, the target
+	// vars can sit at stale values arbitrarily far from actual, which
+	// otherwise latches "override" permanently the moment the plugin
+	// activates — the single root cause behind hide-own-model, the aim
+	// tile, and hold-to-look all silently doing nothing; activation now
+	// also syncs targets to actual (below) to fix the state itself, and
+	// (2) activation deliberately writes a far-away pitch target (the
+	// enter-first-person flatten), and the engine's native smoothing
+	// takes an unknown number of frames to converge — the detector must
+	// not read that legitimate chase as a cutscene.
+	private static final int OVERRIDE_GRACE_FRAMES = 120;
+
+	// Flattest pitch the vanilla camera allows: 128 in the 2048-space,
+	// = 1024 JAU14. Written once as the pitch target on activation so
+	// entering first-person visibly levels the view toward the horizon;
+	// never fought over afterwards, the player keeps full pitch control.
+	private static final int FIRST_PERSON_PITCH_TARGET = 1024;
+
 	@Inject
 	private Client client;
+
+	@Inject
+	private ClientThread clientThread;
 
 	@Inject
 	private FirstPersonConfig config;
@@ -181,14 +206,25 @@ public class FirstPersonPlugin extends Plugin
 	private int defaultZoomSmallMax;
 	private int defaultZoomBigMin;
 	private int defaultZoomBigMax;
+	private int defaultZoomSmall;
+	private int defaultZoomBig;
 
 	private WorldPoint aimTile;
 
 	private int overrideStreak;
 	private boolean cameraOverridden;
+	private int overrideGraceFrames;
 
 	private final Runnable overrideTracker = () ->
 	{
+		if (overrideGraceFrames > 0)
+		{
+			overrideGraceFrames--;
+			overrideStreak = 0;
+			cameraOverridden = false;
+			return;
+		}
+
 		int actualYaw = client.getCameraYaw();
 		int targetYaw = client.getCameraYawTarget();
 		int yawDiff = circularDiff(actualYaw, targetYaw, JAU14_FULL_CIRCLE);
@@ -274,21 +310,41 @@ public class FirstPersonPlugin extends Plugin
 
 		if (active)
 		{
-			captureZoomDefaults();
-			if (config.relaxPitch())
-			{
-				client.setCameraPitchRelaxerEnabled(true);
-			}
-			if (config.lockZoom())
-			{
-				applyInnerZoom();
-			}
+			// Listener/callback registration is thread-safe harness state;
+			// everything that touches game state runs on the client thread
+			// (HotkeyListener fires on the AWT event thread, and runScript
+			// in particular must not run off-thread).
 			keyManager.registerKeyListener(lookKeyListener);
 			drawManager.registerEveryFrameListener(lookHandler);
 			drawManager.registerEveryFrameListener(overrideTracker);
 			renderCallbackManager.register(renderCallback);
 			overrideStreak = 0;
 			cameraOverridden = false;
+			overrideGraceFrames = OVERRIDE_GRACE_FRAMES;
+
+			clientThread.invoke(() ->
+			{
+				captureZoomDefaults();
+				if (config.relaxPitch())
+				{
+					client.setCameraPitchRelaxerEnabled(true);
+				}
+				if (config.lockZoom())
+				{
+					applyInnerZoom();
+				}
+				// Sync camera targets to actual before writing our own.
+				// Found in-client: until the player first moves the camera,
+				// the target vars can hold stale values arbitrarily far
+				// from actual, which the override detector would read as a
+				// permanent cutscene (silently disabling hide-own-model,
+				// the aim tile, and hold-to-look — all three at once).
+				client.setCameraYawTarget(client.getCameraYaw());
+				// Enter first person: level the view toward the horizon.
+				// One write, native smoothing animates the transition, and
+				// the player keeps full pitch control afterwards.
+				client.setCameraPitchTarget(FIRST_PERSON_PITCH_TARGET);
+			});
 		}
 		else
 		{
@@ -298,9 +354,13 @@ public class FirstPersonPlugin extends Plugin
 			renderCallbackManager.unregister(renderCallback);
 			lookHandler.setLookHeld(false);
 			cameraOverridden = false;
-			client.setCameraPitchRelaxerEnabled(false);
-			restoreZoomDefaults();
 			aimTile = null;
+
+			clientThread.invoke(() ->
+			{
+				client.setCameraPitchRelaxerEnabled(false);
+				restoreZoomDefaults();
+			});
 		}
 	}
 
@@ -310,14 +370,24 @@ public class FirstPersonPlugin extends Plugin
 		defaultZoomSmallMax = client.getVarcIntValue(VarClientID.CAMERA_ZOOM_SMALL_MAX);
 		defaultZoomBigMin = client.getVarcIntValue(VarClientID.CAMERA_ZOOM_BIG_MIN);
 		defaultZoomBigMax = client.getVarcIntValue(VarClientID.CAMERA_ZOOM_BIG_MAX);
+		defaultZoomSmall = client.getVarcIntValue(VarClientID.CAMERA_ZOOM_SMALL);
+		defaultZoomBig = client.getVarcIntValue(VarClientID.CAMERA_ZOOM_BIG);
 	}
 
+	/**
+	 * Writing the zoom varcs alone only moves the LIMITS — the camera
+	 * doesn't reposition until the engine's own zoom script runs. Found
+	 * in the first in-client session ("toggle works but no first-person
+	 * view"): the missing piece is ScriptID.CAMERA_DO_ZOOM, the same
+	 * clientscript the real Camera plugin runs for its ctrl-zoom-reset
+	 * (CameraPlugin.java line ~319: runScript(CAMERA_DO_ZOOM, v, v)).
+	 * Must run on the client thread; callers ensure that.
+	 */
 	private void applyInnerZoom()
 	{
 		client.setVarcIntValue(VarClientID.CAMERA_ZOOM_SMALL_MAX, INNER_ZOOM_LIMIT);
 		client.setVarcIntValue(VarClientID.CAMERA_ZOOM_BIG_MAX, INNER_ZOOM_LIMIT);
-		client.setVarcIntValue(VarClientID.CAMERA_ZOOM_SMALL, INNER_ZOOM_LIMIT);
-		client.setVarcIntValue(VarClientID.CAMERA_ZOOM_BIG, INNER_ZOOM_LIMIT);
+		client.runScript(ScriptID.CAMERA_DO_ZOOM, INNER_ZOOM_LIMIT, INNER_ZOOM_LIMIT);
 	}
 
 	private void restoreZoomDefaults()
@@ -326,6 +396,12 @@ public class FirstPersonPlugin extends Plugin
 		client.setVarcIntValue(VarClientID.CAMERA_ZOOM_BIG_MAX, defaultZoomBigMax);
 		client.setVarcIntValue(VarClientID.CAMERA_ZOOM_SMALL_MIN, defaultZoomSmallMin);
 		client.setVarcIntValue(VarClientID.CAMERA_ZOOM_BIG_MIN, defaultZoomBigMin);
+		// Arg order note: the Camera plugin only ever passes the same value
+		// for both parameters, so the (small, big) order here is inferred
+		// from the varc declaration order, not confirmed. If toggling off
+		// restores a swapped zoom between fixed and resizable modes, swap
+		// these two arguments.
+		client.runScript(ScriptID.CAMERA_DO_ZOOM, defaultZoomSmall, defaultZoomBig);
 	}
 
 	@Subscribe
@@ -369,6 +445,18 @@ public class FirstPersonPlugin extends Plugin
 	boolean isCameraOverridden()
 	{
 		return cameraOverridden;
+	}
+
+	/** For the debug overlay only. */
+	int getOverrideStreak()
+	{
+		return overrideStreak;
+	}
+
+	/** For the debug overlay only. */
+	int getOverrideGraceFrames()
+	{
+		return overrideGraceFrames;
 	}
 
 	FirstPersonLookHandler getLookHandler()

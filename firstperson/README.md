@@ -72,6 +72,60 @@ off. Corrected in `TileMath.java`, `FirstPersonMathTest.java`,
 `YawCheck.java`, and the statements below; superseded claims in older
 sections of this file are marked where they appear.
 
+## First in-client session findings (2026-07-11)
+
+The first live session (real login, plugin toggled on) surfaced three
+real defects, each now fixed, plus one process win worth recording: the
+`showCameraDistanceDebug` overlay diagnosed two of them within minutes,
+including a bug in itself.
+
+1. **"Toggle works but no first-person view."** Writing the zoom
+   varcs (`CAMERA_ZOOM_*`) only moves the LIMITS — the camera doesn't
+   reposition until the engine's own zoom clientscript runs. The real
+   Camera plugin's ctrl-zoom-reset shows the mechanism:
+   `client.runScript(ScriptID.CAMERA_DO_ZOOM, v, v)` on the client
+   thread. `applyInnerZoom()`/`restoreZoomDefaults()` now do exactly
+   that (and activation also levels the pitch target to the vanilla
+   floor, 1024 JAU14, once — native smoothing animates the entry, the
+   player keeps full pitch control afterward).
+2. **Debug overlay reported an impossible 84-tile camera distance.**
+   Its own axis mapping was wrong: `getCameraX()/getCameraY()` are the
+   two HORIZONTAL axes (matching `LocalPoint#getX()/getY()`) and
+   `getCameraZ()` is HEIGHT — read directly off
+   `Perspective#localToCanvasCpu`'s camera subtraction. The previous
+   mapping (Y=height, Z=horizontal, inferred from Zoinkwiz's code) was
+   subtracting a horizontal coordinate from a height.
+3. **Hide-own-model, aim tile, and hold-to-look all silently dead —
+   one root cause.** Until the player first moves the camera, the
+   target vars can sit at stale values arbitrarily far from actual,
+   which the override detector reads as a permanent cutscene, and
+   `cameraOverridden` disables exactly those three features. Fixes:
+   activation syncs the yaw target to actual, and the detector holds a
+   120-frame grace window after activation (also covering the
+   legitimate target-chase our own pitch write causes). The render
+   mechanism itself was verified live at the bytecode level: in the
+   released client (1.12.32), `Hooks.draw(Renderable, boolean)`
+   delegates straight into `RenderCallbackManager.addEntity`, so the
+   registration path this plugin uses is the same one Entity Hider's
+   shipped feature runs through.
+4. **New since the session, by request: nearby-entity markers on the
+   compass strip** (`showCompassEntities`, on by default). First-person
+   surrenders peripheral vision, so the heading tape doubles as
+   situational awareness: other players snow white, attackable NPCs
+   signal red, everything else result yellow, range-capped at 25
+   tiles, threats drawn last so they're never buried. Bearing math is
+   `CompassMath.bearingToTarget` (atan2 over the verified dx=east /
+   dy=north convention), covered in `testCompassMath()`.
+5. **Default keys**: hold-to-look now defaults to `Alt` (non-printing,
+   unused by the game, comfortable to hold — `Keybind.ALT` is a
+   first-class RuneLite constant). The mode toggle stays unbound by
+   RuneLite convention; F9 or similar recommended in its description.
+   Bare letters/numbers work but also type into the chat entry line.
+
+The debug overlay also gained a third line (actual/target yaw+pitch,
+override streak, grace count, verdict) so a stuck detector is visible
+at a glance instead of manifesting as three unrelated dead features.
+
 ## Scope boundary, and why
 
 RuneLite's own [Rejected-or-Rolled-Back-Features wiki](https://github.com/runelite/runelite/wiki/Rejected-or-Rolled-Back-Features)
@@ -495,11 +549,12 @@ only the labels around them flipped, twice, in cancelling ways.
 
 ```
 src/main/java/com/firstperson/
-  FirstPersonPlugin.java        toggle, zoom/pitch lock, per-tick aim-tile calc
+  FirstPersonPlugin.java        toggle, zoom via CAMERA_DO_ZOOM, override detection
   FirstPersonConfig.java        settings panel
-  FirstPersonOverlay.java       tile highlight, crosshair, look radius, distance debug
-  FirstPersonCompassOverlay.java  heading tape, on by default
+  FirstPersonOverlay.java       tile highlight, crosshair dot, look radius, debug readout
+  FirstPersonCompassOverlay.java  heading tape + nearby-entity markers, on by default
   CompassMath.java              pure yaw->bearing->strip-position math
+  Palette.java                  the plugin's entire color vocabulary (Rams/Braun warm tokens)
   FirstPersonLookHandler.java   hold-to-look cursor-offset camera steering
   FirstPersonRenderCallback.java  hides own model, off by default
   TileMath.java                 yaw -> facing tile, collision check
@@ -519,7 +574,8 @@ javac src/test/java/com/firstperson/FirstPersonMathTest.java
 java -cp src/test/java FirstPersonMathTest
 ```
 
-89 tests covering: compass-strip math (`testCompassMath()`, including
+95 tests covering: compass-strip math (`testCompassMath()`, including
+entity-marker bearings and
 the yaw-convention regression the corrected docs now make impossible
 to reintroduce silently), SINE/COSINE table generation (exact Perspective.java
 constant), yaw-to-direction mapping in the 2048-unit orientation space
