@@ -38,11 +38,13 @@ tasks.register('run', JavaExec) {
 	classpath = sourceSets.test.runtimeClasspath
 	mainClass = pluginMainClass
 
-	// No "-ea": with assertions enabled, the base GPU plugin's own
-	// FacePrioritySorter can throw AssertionError mid-frame on weak GPUs
-	// (observed live: Intel Iris 650, froze the session). The production
-	// launcher runs without assertions, so dev matching that is more
-	// representative, not less.
+	// Developer mode refuses to start without -ea. But with assertions
+	// enabled, the base GPU plugin's own FacePrioritySorter throws
+	// AssertionError mid-frame on weak GPUs (observed live: Intel Iris
+	// 650, froze the session) — an assert the production launcher never
+	// executes. So: assertions on globally to satisfy the dev-mode
+	// check, disabled specifically for the GPU plugin's package.
+	jvmArgs "-ea", "-da:net.runelite.client.plugins.gpu..."
 	args "--developer-mode", "--debug"
 }
 
