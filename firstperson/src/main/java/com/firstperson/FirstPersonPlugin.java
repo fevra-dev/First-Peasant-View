@@ -94,9 +94,9 @@ import net.runelite.client.util.HotkeyListener;
  */
 @Slf4j
 @PluginDescriptor(
-	name = "First Person",
-	description = "Camera-locked first-person view with an aim-tile highlight",
-	tags = {"camera", "first person", "immersive"}
+	name = "First Peasant View",
+	description = "First-person camera for OSRS: compass strip, vitals card, hold-to-look. Never moves you, never clicks for you",
+	tags = {"camera", "first person", "peasant", "immersive"}
 )
 public class FirstPersonPlugin extends Plugin
 {

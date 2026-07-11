@@ -10,6 +10,7 @@ import net.runelite.api.Client;
 import net.runelite.api.NPC;
 import net.runelite.api.Player;
 import net.runelite.api.Skill;
+import net.runelite.client.game.NPCManager;
 import net.runelite.client.ui.FontManager;
 import net.runelite.client.ui.overlay.Overlay;
 import net.runelite.client.ui.overlay.OverlayLayer;
@@ -61,17 +62,19 @@ class FirstPersonVitalsOverlay extends Overlay
 	private final Client client;
 	private final FirstPersonPlugin plugin;
 	private final FirstPersonConfig config;
+	private final NPCManager npcManager;
 
 	private Actor lastOpponent;
 	private long lastOpponentSeenMs;
 	private double lastOpponentHealthFraction = -1;
 
 	@Inject
-	private FirstPersonVitalsOverlay(Client client, FirstPersonPlugin plugin, FirstPersonConfig config)
+	private FirstPersonVitalsOverlay(Client client, FirstPersonPlugin plugin, FirstPersonConfig config, NPCManager npcManager)
 	{
 		this.client = client;
 		this.plugin = plugin;
 		this.config = config;
+		this.npcManager = npcManager;
 		// A managed, positioned overlay (not DYNAMIC): the overlay manager
 		// stacks it against other managed overlays instead of letting them
 		// pile up, and the player can Alt-drag it anywhere. Third
@@ -170,7 +173,7 @@ class FirstPersonVitalsOverlay extends Overlay
 			if (lastOpponentHealthFraction >= 0)
 			{
 				drawBar(graphics, fm, innerX, cursorY, innerWidth,
-					lastOpponentHealthFraction, Palette.SIGNAL_RED, null);
+					lastOpponentHealthFraction, Palette.SIGNAL_RED, opponentHealthLabel());
 			}
 		}
 
@@ -204,6 +207,30 @@ class FirstPersonVitalsOverlay extends Overlay
 				lastOpponentHealthFraction = ratio / (double) scale;
 			}
 		}
+	}
+
+	/**
+	 * Numeric health for the opponent bar. The engine only exposes a
+	 * FRACTION (healthRatio/healthScale); real numbers need the NPC's max
+	 * hitpoints, which NPCManager provides from the same static dataset
+	 * the Opponent Information plugin uses. Current HP is then the
+	 * fraction times max — an estimate quantized exactly like the
+	 * overhead health bar, not a server-truth value. Players and NPCs
+	 * missing from the dataset fall back to a percentage, honest about
+	 * what's actually known.
+	 */
+	private String opponentHealthLabel()
+	{
+		if (lastOpponent instanceof NPC)
+		{
+			Integer maxHp = npcManager.getHealth(((NPC) lastOpponent).getId());
+			if (maxHp != null && maxHp > 0)
+			{
+				int current = (int) Math.round(lastOpponentHealthFraction * maxHp);
+				return current + "/" + maxHp;
+			}
+		}
+		return Math.round(lastOpponentHealthFraction * 100) + "%";
 	}
 
 	/**
