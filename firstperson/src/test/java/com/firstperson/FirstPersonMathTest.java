@@ -833,6 +833,20 @@ public class FirstPersonMathTest
 		double bearingNe = bearingToTarget(1, 1); // 45 degrees
 		int yawNe = yawForBearing(bearingNe);
 		ok(yawNe == 16384 - 2048, "face: northeast opponent -> yaw 14336 (45 degrees clockwise of north)", "got " + yawNe);
+
+		// Smooth-turn direction: signedCircularDiff picks the SHORT way
+		// around, including across the wrap, so the turn never goes the
+		// long way round.
+		ok(signedCircularDiff(100, 16300, 16384) == 184, "face turn: goal just past north from just before north -> small positive step across the wrap", "got " + signedCircularDiff(100, 16300, 16384));
+		ok(signedCircularDiff(16300, 100, 16384) == -184, "face turn: reverse case -> small negative step across the wrap", "got " + signedCircularDiff(16300, 100, 16384));
+		ok(signedCircularDiff(8192, 0, 16384) == -8192, "face turn: directly-behind resolves to one consistent direction", "got " + signedCircularDiff(8192, 0, 16384));
+		ok(signedCircularDiff(4000, 3000, 16384) == 1000, "face turn: simple positive diff", "got " + signedCircularDiff(4000, 3000, 16384));
+		ok(signedCircularDiff(3000, 4000, 16384) == -1000, "face turn: simple negative diff", "got " + signedCircularDiff(3000, 4000, 16384));
+	}
+
+	static int signedCircularDiff(int a, int b, int range)
+	{
+		return Math.floorMod(a - b + range / 2, range) - range / 2;
 	}
 
 	// ====================================================================

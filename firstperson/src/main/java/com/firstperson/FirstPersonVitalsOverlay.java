@@ -10,6 +10,7 @@ import net.runelite.api.Client;
 import net.runelite.api.NPC;
 import net.runelite.api.Player;
 import net.runelite.api.Skill;
+import net.runelite.api.VarPlayer;
 import net.runelite.client.game.NPCManager;
 import net.runelite.client.ui.FontManager;
 import net.runelite.client.ui.overlay.Overlay;
@@ -115,7 +116,7 @@ class FirstPersonVitalsOverlay extends Overlay
 		int x = 0;
 		int y = 0;
 
-		int selfBlockHeight = PAD + lineHeight + LINE_GAP + BAR_ROW_HEIGHT + LINE_GAP + BAR_ROW_HEIGHT + PAD;
+		int selfBlockHeight = PAD + lineHeight + 4 * (LINE_GAP + BAR_ROW_HEIGHT) + PAD;
 		int opponentBlockHeight = showOpponent ? 1 + PAD + lineHeight + LINE_GAP + BAR_ROW_HEIGHT + PAD : 0;
 		int cardHeight = selfBlockHeight + opponentBlockHeight;
 
@@ -148,6 +149,21 @@ class FirstPersonVitalsOverlay extends Overlay
 		drawBar(graphics, fm, innerX, cursorY, innerWidth,
 			prayerMax > 0 ? Math.min(1.0, prayer / (double) prayerMax) : 0,
 			Palette.PRAYER_CYAN, prayer + "/" + prayerMax);
+		cursorY += BAR_ROW_HEIGHT + LINE_GAP;
+
+		// Run energy: getEnergy() is in 1/100ths of a percent (0-10000).
+		int energy = client.getEnergy();
+		drawBar(graphics, fm, innerX, cursorY, innerWidth,
+			energy / 10000.0, Palette.RESULT_YELLOW, (energy / 100) + "%");
+		cursorY += BAR_ROW_HEIGHT + LINE_GAP;
+
+		// Special attack: varp is 0-1000. Shown regardless of whether the
+		// wielded weapon HAS a special — the energy itself is real and
+		// weapon-independent, and the client exposes no cheap honest way
+		// to know if the current weapon can spend it.
+		int spec = client.getVarpValue(VarPlayer.SPECIAL_ATTACK_PERCENT);
+		drawBar(graphics, fm, innerX, cursorY, innerWidth,
+			spec / 1000.0, Palette.SPEC_TEAL, (spec / 10) + "%");
 		cursorY += BAR_ROW_HEIGHT + PAD;
 
 		if (showOpponent)

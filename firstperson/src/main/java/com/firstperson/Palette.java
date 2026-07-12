@@ -60,6 +60,13 @@ final class Palette
 	 */
 	static final Color PRAYER_CYAN = new Color(0x7A, 0xB0, 0xBE);
 
+	/**
+	 * Special-attack bar fill. Muted teal, matching the vanilla spec
+	 * orb's established identity, kept clearly greener than PRAYER_CYAN
+	 * so the two energy bars never read as one.
+	 */
+	static final Color SPEC_TEAL = new Color(0x54, 0xA0, 0x8C);
+
 	private Palette()
 	{
 	}

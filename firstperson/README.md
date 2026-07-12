@@ -248,6 +248,37 @@ at a glance instead of manifesting as three unrelated dead features.
    run it, and duplicating it is accumulation. Documented as the
    intended pairing in SETTINGS.md instead.
 
+## Fifth in-client session findings (2026-07-11, night)
+
+1. **Face-opponent rebuilt as a smooth tracked turn.** The single-write
+   version snapped on engage AND could snap back after the kill — the
+   engine can reset a stale far-away yaw target when the interaction
+   ends. The turn is now driven frame-by-frame (160°/sec, tracking the
+   opponent's live position so ranged engagements still end up facing
+   them, `signedCircularDiff` always takes the short way round).
+   Cancels on any manual camera input, hands off once aligned. Because
+   every write stays adjacent to the actual camera, there is
+   structurally no distant target to snap back to.
+2. **Vitals card: run energy and special attack bars** added under HP
+   and prayer (operator request). Run from `getEnergy()` (1/100ths of a
+   percent), spec from `VarPlayer.SPECIAL_ATTACK_PERCENT` (0–1000).
+   Spec shows regardless of weapon — whether the wielded weapon can
+   spend it isn't cheaply knowable client-side, documented as such.
+3. **WASD absorption evaluated and rejected with evidence.** Read the
+   real KeyRemappingPlugin source: it's a chat-locking subsystem
+   (script callbacks, typing state machine, dialog guards), not a key
+   swap. A copy here would fight the original when both run. The
+   core plugin ships disabled by default — enabling it IS the opt-in.
+4. **Entry pitch 300 validated**: the operator's four favorite views
+   this session sat at pitch 121–447. Default confirmed.
+5. **New Phase 1b items from play**, recorded in SETTINGS.md: camera
+   collision/look-clamping at walls (operator's idea — also the honest
+   answer to wall/tree bleed-through), true eye placement (correctly
+   diagnosed as "still an orbit camera with the player hidden"),
+   weapon-visible-while-body-hidden (impossible via draw veto — one
+   composited renderable; viewmodel via RuneLiteObject is the
+   experiment), and slope handling (a sub-problem of eye placement).
+
 ## Scope boundary, and why
 
 RuneLite's own [Rejected-or-Rolled-Back-Features wiki](https://github.com/runelite/runelite/wiki/Rejected-or-Rolled-Back-Features)

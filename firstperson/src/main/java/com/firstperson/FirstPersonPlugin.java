@@ -178,6 +178,21 @@ public class FirstPersonPlugin extends Plugin
 	// biased flat: a near-horizon "looking forward" entry.
 	private static final int FIRST_PERSON_PITCH_TARGET = 300;
 
+	// Face-opponent turn rate and done-threshold. The first version wrote
+	// the goal yaw once and let native smoothing jump there — abrupt on
+	// engage, and worse, the engine could later reset the far-away target
+	// and snap the view back after the kill (fifth session feedback).
+	// Now the turn is driven here: small per-frame target steps at a
+	// fixed angular rate, tracking the opponent's live position, until
+	// aligned once — then hands off completely. Because each write stays
+	// adjacent to the actual camera, there is never a distant stale
+	// target for anything to snap back to, and any manual camera input
+	// (which moves the target out from under our last write) cancels the
+	// turn instantly.
+	private static final double FACE_TURN_JAU14_PER_SECOND = 160.0 / 360.0 * JAU14_FULL_CIRCLE; // 160 deg/sec
+	private static final int FACE_TURN_DONE_JAU14 = 100; // ~2.2 degrees
+	private static final int FACE_TURN_HIJACK_JAU14 = 60; // target moved without us -> user input
+
 	@Inject
 	private Client client;
 
@@ -239,6 +254,11 @@ public class FirstPersonPlugin extends Plugin
 	// the debug overlay.
 	private int zoomMeasureCountdown;
 
+	// Face-opponent turn state. Non-null while a turn is in progress.
+	private Actor faceTarget;
+	private int lastAutoYawTarget = -1;
+	private long lastFaceTurnNanos;
+
 	// YAW ONLY, second in-client session finding: pitch is clamped by the
 	// engine at both ends of its range (floor 1024, ceiling varies with
 	// the relaxer), and holding arrow-down pins actual pitch at the floor
@@ -255,6 +275,8 @@ public class FirstPersonPlugin extends Plugin
 		{
 			logCamToEye("closeness " + config.zoomCloseness());
 		}
+
+		driveFaceTurn();
 
 		if (overrideGraceFrames > 0)
 		{
@@ -425,6 +447,7 @@ public class FirstPersonPlugin extends Plugin
 			lookHandler.setLookHeld(false);
 			cameraOverridden = false;
 			aimTile = null;
+			faceTarget = null;
 
 			clientThread.invoke(() ->
 			{
@@ -534,12 +557,11 @@ public class FirstPersonPlugin extends Plugin
 	}
 
 	/**
-	 * Face the opponent when combat starts: one yaw-target write toward
-	 * the actor you just engaged, the same gesture as clicking the
-	 * vanilla compass to face north — native smoothing animates the turn
-	 * and the player keeps full camera control afterwards. Fires only on
-	 * a NEW engagement (InteractingChanged), never continuously, so it
-	 * orients the fight without steering it.
+	 * Face the opponent when combat starts. This only ARMS the turn; the
+	 * actual motion happens in driveFaceTurn(), one small step per frame,
+	 * so the pan is smooth (fifth-session feedback: the single-write
+	 * version snapped on engage and could snap BACK after the kill when
+	 * the engine reset the stale far-away target).
 	 */
 	@Subscribe
 	public void onInteractingChanged(InteractingChanged event)
@@ -558,23 +580,85 @@ public class FirstPersonPlugin extends Plugin
 		{
 			return;
 		}
+		faceTarget = target;
+		lastAutoYawTarget = -1;
+		lastFaceTurnNanos = 0;
+	}
+
+	/**
+	 * One frame of the face-opponent turn. Tracks the opponent's LIVE
+	 * position (engaging from range then closing in still ends up facing
+	 * them), steps the yaw target at a fixed angular rate, and stands
+	 * down the moment any of these happen: aligned once, opponent gone or
+	 * no longer interacted with, hold-to-look engaged, or the yaw target
+	 * moved without us — which is what manual camera input looks like.
+	 * Orients the fight; never wrestles the player for the camera.
+	 */
+	private void driveFaceTurn()
+	{
+		if (faceTarget == null)
+		{
+			return;
+		}
+		Player local = client.getLocalPlayer();
+		if (local == null || local.getInteracting() != faceTarget || lookHandler.isLookHeld())
+		{
+			faceTarget = null;
+			return;
+		}
+
+		int currentTarget = client.getCameraYawTarget();
+		if (lastAutoYawTarget != -1
+			&& circularDiff(currentTarget, lastAutoYawTarget, JAU14_FULL_CIRCLE) > FACE_TURN_HIJACK_JAU14)
+		{
+			// Someone else (the player) moved the camera target since our
+			// last step. Their camera, their call.
+			faceTarget = null;
+			return;
+		}
+
 		LocalPoint me = local.getLocalLocation();
-		LocalPoint them = target.getLocalLocation();
+		LocalPoint them = faceTarget.getLocalLocation();
 		if (me == null || them == null)
 		{
+			faceTarget = null;
 			return;
 		}
 		int dxEast = them.getX() - me.getX();
 		int dyNorth = them.getY() - me.getY();
 		if (dxEast == 0 && dyNorth == 0)
 		{
+			// Same tile (rare); nothing meaningful to face this frame.
 			return;
 		}
-		double bearing = CompassMath.bearingToTarget(dxEast, dyNorth);
-		client.setCameraYawTarget(CompassMath.yawForBearing(bearing));
-		// The engine now chases a target that may sit far from actual;
-		// hold the override detector off while the turn converges.
-		overrideGraceFrames = Math.max(overrideGraceFrames, 90);
+
+		int goalYaw = CompassMath.yawForBearing(CompassMath.bearingToTarget(dxEast, dyNorth));
+		int diff = signedCircularDiff(goalYaw, currentTarget, JAU14_FULL_CIRCLE);
+		if (Math.abs(diff) <= FACE_TURN_DONE_JAU14)
+		{
+			faceTarget = null;
+			return;
+		}
+
+		long now = System.nanoTime();
+		double deltaSeconds = lastFaceTurnNanos == 0 ? 0 : (now - lastFaceTurnNanos) / 1_000_000_000.0;
+		lastFaceTurnNanos = now;
+		deltaSeconds = Math.min(deltaSeconds, 0.25);
+
+		int step = (int) Math.min(Math.abs(diff), Math.max(1, Math.round(FACE_TURN_JAU14_PER_SECOND * deltaSeconds)));
+		int newTarget = Math.floorMod(currentTarget + (diff > 0 ? step : -step), JAU14_FULL_CIRCLE);
+		client.setCameraYawTarget(newTarget);
+		lastAutoYawTarget = newTarget;
+	}
+
+	/**
+	 * Shortest signed distance from b to a on a circular range:
+	 * positive = a lies clockwise-in-value (increasing) from b.
+	 * Result in [-range/2, range/2).
+	 */
+	static int signedCircularDiff(int a, int b, int range)
+	{
+		return Math.floorMod(a - b + range / 2, range) - range / 2;
 	}
 
 	/**
