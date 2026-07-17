@@ -1,0 +1,56 @@
+# ADR-0002 enforcement: every camera-state write has exactly one owner.
+#   setCameraMode            -> CameraStateMachine.java only
+#   setCameraFocalPointX/Y/Z -> EyeCameraDriver.java only
+#   setCameraYawTarget /     -> AutoCameraWriter.java (automated),
+#   setCameraPitchTarget        FirstPersonLookHandler.java (manual),
+#                               FirstPersonPlugin.java (one-shot activation)
+# Hardened per grill finding #11: pattern-regex also catches method
+# references (client::setCameraMode), and excludes are exact repo paths,
+# not **/name globs.
+# Run: semgrep scan --config firstperson/semgrep/ firstperson/src/
+rules:
+  - id: adr-0002-set-camera-mode-single-writer
+    message: >
+      ADR-0002: Client#setCameraMode may only be used from
+      CameraStateMachine. A mode write outside the state machine can
+      strand the player in the non-interactive free camera. Route this
+      through CameraStateMachine instead.
+    severity: ERROR
+    languages: [java]
+    patterns:
+      - pattern-regex: "(\\.|::)\\s*setCameraMode"
+    paths:
+      exclude:
+        - "**/src/main/java/com/firstperson/CameraStateMachine.java"
+
+  - id: adr-0002-focal-point-single-writer
+    message: >
+      ADR-0002: Client#setCameraFocalPointX/Y/Z may only be used from
+      EyeCameraDriver. Focal point writes outside the driver fight the
+      per-frame eye placement and desync the EYE state.
+    severity: ERROR
+    languages: [java]
+    patterns:
+      - pattern-regex: "(\\.|::)\\s*setCameraFocalPoint[XYZ]"
+    paths:
+      exclude:
+        - "**/src/main/java/com/firstperson/EyeCameraDriver.java"
+
+  - id: adr-0002-target-writes-pinned-writer-list
+    message: >
+      ADR-0002: setCameraYawTarget/setCameraPitchTarget may only be
+      used from the pinned writer list (AutoCameraWriter for all
+      automated writes, FirstPersonLookHandler for player-held manual
+      input, FirstPersonPlugin for the one-shot activation writes). A
+      second automated writer reintroduces the dueling-writer failure
+      (grill finding #2): each auto-writer reads the other's writes as
+      player input and stands down.
+    severity: ERROR
+    languages: [java]
+    patterns:
+      - pattern-regex: "(\\.|::)\\s*setCamera(Yaw|Pitch)Target"
+    paths:
+      exclude:
+        - "**/src/main/java/com/firstperson/AutoCameraWriter.java"
+        - "**/src/main/java/com/firstperson/FirstPersonLookHandler.java"
+        - "**/src/main/java/com/firstperson/FirstPersonPlugin.java"
