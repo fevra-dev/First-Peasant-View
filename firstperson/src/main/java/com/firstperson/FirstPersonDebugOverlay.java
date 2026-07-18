@@ -111,8 +111,16 @@ class FirstPersonDebugOverlay extends Overlay
 			client.getCameraPitch(), client.getCameraPitchTarget(),
 			plugin.getOverrideStreak(), plugin.getOverrideGraceFrames(),
 			plugin.isCameraOverridden() ? "YES" : "no");
+		// Phase 1b: the characterization session's primary instrument —
+		// state, actual engine mode, guard ladder, engine-reset count.
+		String line4 = String.format("state %s  mode %d  guard p%d v%d boost %d  roof %s  resets %d",
+			plugin.getCameraState(), client.getCameraMode(),
+			plugin.getOrbitGuard().getPhase(), plugin.getOrbitGuard().getLastVerdict(),
+			plugin.getOrbitGuard().getZoomBoost(),
+			plugin.getOrbitGuard().isPlayerUnderRoof() ? "Y" : "n",
+			plugin.getStateMachine().getRecentResetCount());
 
-		int height = PAD + 3 * LINE_HEIGHT + PAD / 2;
+		int height = PAD + 4 * LINE_HEIGHT + PAD / 2;
 		graphics.setColor(Palette.withAlpha(Palette.WARM_BLACK, 150));
 		graphics.fillRoundRect(0, 0, PANEL_WIDTH, height, 8, 8);
 
@@ -125,6 +133,8 @@ class FirstPersonDebugOverlay extends Overlay
 		graphics.drawString(line2, x, y + LINE_HEIGHT);
 		graphics.setColor(plugin.isCameraOverridden() ? Palette.SIGNAL_RED : Palette.withAlpha(Palette.PAPER, 200));
 		graphics.drawString(line3, x, y + 2 * LINE_HEIGHT);
+		graphics.setColor(Palette.withAlpha(Palette.PAPER, 200));
+		graphics.drawString(line4, x, y + 3 * LINE_HEIGHT);
 
 		return new Dimension(PANEL_WIDTH, height);
 	}

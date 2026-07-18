@@ -175,6 +175,31 @@ class FirstPersonOverlay extends Overlay
 		int cy = client.getViewportHeight() / 2 + client.getViewportYOffset();
 
 		graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+
+		if (plugin.isSettlingForInput())
+		{
+			// Camera in flight after a view switch: clicks are guarded
+			// for ~0.4s, the amber dot says "one beat". Amber = the
+			// steering accent, shared with the compass caret.
+			graphics.setColor(Palette.withAlpha(Palette.WARM_BLACK, 120));
+			graphics.fillOval(cx - 3, cy - 3, 7, 7);
+			graphics.setColor(Palette.AMBER);
+			graphics.fillOval(cx - 2, cy - 2, 4, 4);
+			return;
+		}
+
+		if (plugin.getCameraState() == CameraStateMachine.CamState.EYE)
+		{
+			// Open ring: look-only. Answers "why won't it click" on
+			// screen instead of in a settings page (spec HUD section).
+			graphics.setColor(Palette.withAlpha(Palette.WARM_BLACK, 120));
+			graphics.drawOval(cx - 4, cy - 4, 9, 9);
+			graphics.setColor(Palette.withAlpha(Palette.PAPER, 230));
+			graphics.drawOval(cx - 3, cy - 3, 7, 7);
+			return;
+		}
+
+		// ORBIT: the original solid interactive dot.
 		graphics.setColor(Palette.withAlpha(Palette.WARM_BLACK, 120));
 		graphics.fillOval(cx - 3, cy - 3, 7, 7);
 		graphics.setColor(Palette.withAlpha(Palette.PAPER, 230));
