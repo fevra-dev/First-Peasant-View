@@ -54,6 +54,13 @@ work is the fallback policy for whatever orbit behavior remains.
    bottoms out at the plateau and the view is still obstructed
    (typically indoors), smoothly raise the pitch target until
    line-of-sight clears. Deterministic and non-oscillating.
+4. **Closeness default: 1034** (final review, 2026-07-16) — the value
+   the operator settled on by feel in the 2026-07-12 session, and the
+   honest number: it sits at the measured plateau knee, where the
+   engine still honors the scalar. The old default (1800) lived deep
+   in dead territory where higher values change nothing. `Range`
+   stays 896–2800 so the plateau remains re-measurable after game
+   updates.
 
 ## Verified facts this design stands on
 
@@ -100,6 +107,9 @@ every-frame-listener pattern (`lookHandler`, `overrideTracker`).
 
 Transitions:
 
+- **Activation**: OFF → ORBIT always. The plugin never activates
+  straight into EYE — entry to the non-interactive state is always a
+  deliberate, in-session gesture.
 - **Toggle key**: ORBIT ⇄ EYE (existing toggle enters/leaves the
   plugin; a second keybind — or the same key cycling — switches
   states; exact binding decided at implementation).
@@ -274,7 +284,9 @@ events and executes its returned actions. Exhaustively table-tested in
   position); every EYE → ORBIT transition re-applies
   `applyInnerZoom()` so orbit returns at the configured closeness.
 
-## Config surface (additions)
+## Config surface
+
+Additions:
 
 | Key | Default | Purpose |
 |---|---|---|
@@ -285,7 +297,13 @@ events and executes its returned actions. Exhaustively table-tested in
 | `orbitGuard` | on | collision pull-in + indoor pitch correction |
 | `guardTransitionClicks` | on | consume scene left-presses during the post-drop settle window (~400ms cap) |
 
-(Names indicative; final naming at implementation.)
+Changed defaults:
+
+| Key | Old | New | Why |
+|---|---|---|---|
+| `zoomCloseness` | 1800 | **1034** | Operator decision 4: felt best in play, and sits at the measured plateau knee — 1800 was dead territory (no distance change past ~1200). Range stays 896–2800. |
+
+(New-key names indicative; final naming at implementation.)
 
 ## Testing
 
