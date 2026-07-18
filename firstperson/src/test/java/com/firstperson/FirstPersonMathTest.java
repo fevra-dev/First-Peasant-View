@@ -394,6 +394,56 @@ public class FirstPersonMathTest
 		ok(govAllowsAuto(5001), "governor: manual toggle clears cooldown", "blocked");
 	}
 
+	// === Mirrors AutoCameraWriter (Phase 1b) ===
+	// One ledger for ALL automated target writes (grill finding #2: two
+	// independent auto-writers each read the other's writes as player
+	// input and stood down). hijacked(): the target moved away from our
+	// last write by more than the threshold => player input => every
+	// automated client stands down.
+	static final int WRITER_HIJACK_JAU14 = 60; // same value driveFaceTurn used
+
+	static boolean writerHijacked(int currentTarget, int lastWritten, boolean hasWritten)
+	{
+		return hasWritten
+			&& circularDiff(currentTarget, lastWritten, JAU14_FULL_CIRCLE) > WRITER_HIJACK_JAU14;
+	}
+
+	// Rate-limited step toward a goal on the JAU14 circle, short way.
+	static int writerStepToward(int current, int goal, double ratePerSec, double deltaSec)
+	{
+		int diff = signedCircularDiff(goal, current, JAU14_FULL_CIRCLE);
+		if (diff == 0) return current;
+		int step = (int) Math.min(Math.abs(diff),
+			Math.max(1, Math.round(ratePerSec * deltaSec)));
+		return Math.floorMod(current + (diff > 0 ? step : -step), JAU14_FULL_CIRCLE);
+	}
+
+	static void testAutoCameraWriter()
+	{
+		// Hijack detection against the unified ledger.
+		ok(!writerHijacked(100, 100, true), "writer: exact match not hijacked", "");
+		ok(!writerHijacked(100, 100 + WRITER_HIJACK_JAU14, true), "writer: at threshold not hijacked", "");
+		ok(writerHijacked(100, 100 + WRITER_HIJACK_JAU14 + 1, true), "writer: past threshold hijacked", "");
+		ok(!writerHijacked(9999, 0, false), "writer: never hijacked before first write", "");
+		// Wrap-around: 16380 vs 10 is 14 apart, not 16370.
+		ok(!writerHijacked(16380, 10, true), "writer: hijack respects wraparound", "");
+
+		// Steps take the short way and clamp to the remaining distance.
+		ok(writerStepToward(0, 100, 1000, 0.05) == 50, "writer: rate-limited step",
+			"got " + writerStepToward(0, 100, 1000, 0.05));
+		ok(writerStepToward(0, 30, 1000, 1.0) == 30, "writer: step clamps at goal",
+			"got " + writerStepToward(0, 30, 1000, 1.0));
+		ok(writerStepToward(10, 16380, 1000, 0.01) == 0, "writer: step wraps the short way",
+			"got " + writerStepToward(10, 16380, 1000, 0.01));
+		ok(writerStepToward(5, 5, 1000, 1.0) == 5, "writer: no-op at goal", "");
+
+		// KEY invariant (grill finding #2): a value the writer itself
+		// wrote is never read as a hijack, whichever client asked.
+		int written = writerStepToward(0, 500, 3000, 0.016);
+		ok(!writerHijacked(written, written, true),
+			"writer: own write never reads as player input", "");
+	}
+
 	public static void main(String[] args)
 	{
 		buildTables();
@@ -417,6 +467,7 @@ public class FirstPersonMathTest
 		testFaceOpponentYaw();
 		testEyeFocalPoint();
 		testCameraStateMachine();
+		testAutoCameraWriter();
 		summary();
 	}
 
