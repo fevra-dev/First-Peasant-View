@@ -263,6 +263,137 @@ public class FirstPersonMathTest
 			"eyeFocal: horiz factor starts at 1 and grows with pitch", "semantics drifted");
 	}
 
+	// === Mirrors CameraStateMachine (Phase 1b) ===
+	// States: 0=OFF 1=ORBIT 2=EYE (ints in the mirror; the real class
+	// uses an enum with these ordinals). Events pre-filtered by the
+	// caller: config-disabled events are never submitted, and the
+	// governor gates automatic ones.
+	static final int S_OFF = 0, S_ORBIT = 1, S_EYE = 2;
+	static final int E_ACTIVATE = 0, E_DEACTIVATE = 1, E_TOGGLE_EYE = 2,
+		E_COMBAT = 3, E_SCENE_CLICK = 4, E_CUTSCENE = 5, E_CONFLICT = 6,
+		E_AUTO_RETURN = 7;
+
+	static int nextState(int state, int event)
+	{
+		switch (state)
+		{
+			case S_OFF:
+				return event == E_ACTIVATE ? S_ORBIT : S_OFF; // activation lands ORBIT, always
+			case S_ORBIT:
+				switch (event)
+				{
+					case E_DEACTIVATE: return S_OFF;
+					case E_TOGGLE_EYE: return S_EYE;
+					case E_AUTO_RETURN: return S_EYE;
+					default: return S_ORBIT;
+				}
+			case S_EYE:
+				switch (event)
+				{
+					case E_DEACTIVATE: return S_OFF;
+					case E_TOGGLE_EYE: return S_ORBIT;
+					case E_COMBAT: return S_ORBIT;
+					case E_SCENE_CLICK: return S_ORBIT;
+					case E_CUTSCENE: return S_ORBIT;
+					case E_CONFLICT: return S_ORBIT;
+					default: return S_EYE;
+				}
+			default:
+				return S_OFF;
+		}
+	}
+
+	// Mirror of CameraStateMachine's governor: cooldown after forced
+	// stand-downs plus a rolling auto-transition budget. Manual toggles
+	// always reset it — the player's explicit gesture wins.
+	static final long GOV_COOLDOWN_MS = 5000;
+	static final int GOV_BUDGET = 10;
+	static final long GOV_BUDGET_WINDOW_MS = 60000;
+
+	static long govCooldownUntil = 0;
+	static long[] govRecent = new long[GOV_BUDGET];
+	static int govRecentCount = 0;
+
+	static void govReset() { govCooldownUntil = 0; govRecentCount = 0; }
+
+	static boolean govAllowsAuto(long nowMs)
+	{
+		if (nowMs < govCooldownUntil) return false;
+		int inWindow = 0;
+		for (int i = 0; i < govRecentCount; i++)
+		{
+			if (nowMs - govRecent[i] <= GOV_BUDGET_WINDOW_MS) inWindow++;
+		}
+		return inWindow < GOV_BUDGET;
+	}
+
+	static void govNoteAuto(long nowMs)
+	{
+		if (govRecentCount < GOV_BUDGET) { govRecent[govRecentCount++] = nowMs; return; }
+		int oldest = 0;
+		for (int i = 1; i < GOV_BUDGET; i++) if (govRecent[i] < govRecent[oldest]) oldest = i;
+		govRecent[oldest] = nowMs;
+	}
+
+	static void govNoteStandDown(long nowMs) { govCooldownUntil = nowMs + GOV_COOLDOWN_MS; }
+	static void govNoteManualToggle() { govReset(); }
+
+	static void testCameraStateMachine()
+	{
+		int[][] expect = {
+			{S_OFF, E_ACTIVATE, S_ORBIT},
+			{S_OFF, E_TOGGLE_EYE, S_OFF},
+			{S_OFF, E_COMBAT, S_OFF},
+			{S_OFF, E_DEACTIVATE, S_OFF},
+			{S_ORBIT, E_DEACTIVATE, S_OFF},
+			{S_ORBIT, E_TOGGLE_EYE, S_EYE},
+			{S_ORBIT, E_AUTO_RETURN, S_EYE},
+			{S_ORBIT, E_COMBAT, S_ORBIT},
+			{S_ORBIT, E_SCENE_CLICK, S_ORBIT},
+			{S_ORBIT, E_CUTSCENE, S_ORBIT},
+			{S_ORBIT, E_CONFLICT, S_ORBIT},
+			{S_ORBIT, E_ACTIVATE, S_ORBIT},
+			{S_EYE, E_DEACTIVATE, S_OFF},
+			{S_EYE, E_TOGGLE_EYE, S_ORBIT},
+			{S_EYE, E_COMBAT, S_ORBIT},
+			{S_EYE, E_SCENE_CLICK, S_ORBIT},
+			{S_EYE, E_CUTSCENE, S_ORBIT},
+			{S_EYE, E_CONFLICT, S_ORBIT},
+			{S_EYE, E_AUTO_RETURN, S_EYE},
+			{S_EYE, E_ACTIVATE, S_EYE},
+		};
+		for (int[] row : expect)
+		{
+			int got = nextState(row[0], row[1]);
+			ok(got == row[2], "stateMachine: (" + row[0] + "," + row[1] + ")->" + row[2], "got " + got);
+		}
+		// Activation can never land in EYE from anywhere (spec: ORBIT-first).
+		for (int s = 0; s <= 2; s++)
+		{
+			ok(nextState(s, E_ACTIVATE) != S_EYE || s == S_EYE,
+				"stateMachine: ACTIVATE never enters EYE (from " + s + ")", "violated");
+		}
+
+		// Governor: cooldown blocks, expiry unblocks.
+		govReset();
+		ok(govAllowsAuto(1000), "governor: allows before any stand-down", "blocked");
+		govNoteStandDown(1000);
+		ok(!govAllowsAuto(1000 + GOV_COOLDOWN_MS - 1), "governor: cooldown blocks", "allowed");
+		ok(govAllowsAuto(1000 + GOV_COOLDOWN_MS), "governor: cooldown expires", "blocked");
+
+		// Governor: budget exhausts inside the window, recovers outside.
+		govReset();
+		for (int i = 0; i < GOV_BUDGET; i++) govNoteAuto(10000 + i);
+		ok(!govAllowsAuto(10000 + GOV_BUDGET), "governor: budget exhausted", "allowed");
+		ok(govAllowsAuto(10000 + GOV_BUDGET_WINDOW_MS + GOV_BUDGET + 1), "governor: budget window slides", "blocked");
+
+		// Manual toggle always resets.
+		govReset();
+		govNoteStandDown(5000);
+		govNoteManualToggle();
+		ok(govAllowsAuto(5001), "governor: manual toggle clears cooldown", "blocked");
+	}
+
 	public static void main(String[] args)
 	{
 		buildTables();
@@ -285,6 +416,7 @@ public class FirstPersonMathTest
 		testActionLabelFilter();
 		testFaceOpponentYaw();
 		testEyeFocalPoint();
+		testCameraStateMachine();
 		summary();
 	}
 
