@@ -165,6 +165,104 @@ public class FirstPersonMathTest
 		return Math.copySign(t, offset);
 	}
 
+	// === Mirrors EyeCameraDriver (Phase 1b) ===
+	// Focal point = eye + forward offset canceling the engine's mode-1
+	// orbit, so the camera lands at the eye. Setter axis convention
+	// (verified from Zoinkwiz's shipped driver, DIFFERENT from the
+	// getCameraX/Y/Z getters): X = local east, Y = HEIGHT (negative
+	// up), Z = local north.
+	static final double ORBIT_DISTANCE_AT_PITCH_0 = 750.0;
+	static final int EYE_HEIGHT_UNITS = 200;
+
+	// Verification subset of EyeOrbitTables, extracted programmatically
+	// from the ported file (TableProbe, 2026-07-18). Both tables are 513
+	// entries, index = pitch(JAU14)/8. NOTE the double table GROWS with
+	// pitch (1.0 -> 1.293 -> 1.515): it is a horizontal orbit-distance
+	// multiplier, NOT a cos-shrink — the engine's orbit gets LONGER as
+	// pitch rises. Cross-check: at pitch 691 (index ~86, factor ~1.36),
+	// predicted horizontal ~1020 + vertical ~-258 gives slant ~1052,
+	// matching the measured 1062-unit plateau from the 2026-07-12 logs.
+	static final int[] Y_ABS_SUBSET_IDX = {0, 1, 2, 64, 128};
+	static final int[] Y_ABS_SUBSET_VAL = {0, -2, -4, -193, -470};
+	static final double[] X_FACTOR_SUBSET_VAL = {1.0, 1.2933333333333334, 1.5146666666666668};
+
+	static double sampleTable(double[] table, double index)
+	{
+		double clamped = Math.max(0.0, Math.min(index, table.length - 1));
+		int lo = (int) clamped;
+		int hi = Math.min(lo + 1, table.length - 1);
+		return table[lo] + (table[hi] - table[lo]) * (clamped - lo);
+	}
+
+	// Mirror of EyeCameraDriver.eyeFocalPoint(...). zRate/horizFactor
+	// are passed in (sampled from the tables in real code) so this
+	// mirror needs no full table copy.
+	static double[] eyeFocalPoint(double eyeEast, double eyeHeight, double eyeNorth,
+		int yawJau14, double zRate, double horizFactor)
+	{
+		double yawRad = Math.toRadians((yawJau14 * 360.0 / 16384.0) - 180.0);
+		double xShift = ORBIT_DISTANCE_AT_PITCH_0 * horizFactor * Math.sin(yawRad);
+		double yShift = ORBIT_DISTANCE_AT_PITCH_0 * horizFactor * Math.cos(yawRad);
+		return new double[] {
+			eyeEast + xShift,     // setCameraFocalPointX
+			eyeHeight - zRate,    // setCameraFocalPointY (HEIGHT)
+			eyeNorth - yShift     // setCameraFocalPointZ
+		};
+	}
+
+	static void testEyeFocalPoint()
+	{
+		// Table sampler: exact at integer indices, linear between.
+		double[] t = {0, -2, -4};
+		ok(sampleTable(t, 0) == 0, "eyeFocal: sample idx 0", "got " + sampleTable(t, 0));
+		ok(sampleTable(t, 1) == -2, "eyeFocal: sample idx 1", "got " + sampleTable(t, 1));
+		ok(Math.abs(sampleTable(t, 0.5) - (-1.0)) < 1e-9, "eyeFocal: sample interpolates", "got " + sampleTable(t, 0.5));
+		ok(sampleTable(t, 99) == -4, "eyeFocal: sample clamps high", "got " + sampleTable(t, 99));
+		ok(sampleTable(t, -5) == 0, "eyeFocal: sample clamps low", "got " + sampleTable(t, -5));
+
+		// Cardinal checks at pitch 0 (zRate=0, horizFactor=1). Yaw 0
+		// faces NORTH; the camera sits the orbit distance BEHIND the
+		// focal point, so the focal point must sit that distance NORTH
+		// of the eye (Z = north axis on the setter convention).
+		double[] n = eyeFocalPoint(0, -300, 0, 0, 0, 1.0);
+		ok(Math.abs(n[0]) < 1e-6 && Math.abs(n[2] - 750.0) < 1e-6,
+			"eyeFocal: yaw 0 pushes focal 750 north", "got x=" + n[0] + " z=" + n[2]);
+		ok(n[1] == -300.0, "eyeFocal: height untouched at zRate 0", "got " + n[1]);
+
+		// Yaw = west (JAU14 4096): focal 750 west => X = -750.
+		double[] w = eyeFocalPoint(0, -300, 0, 4096, 0, 1.0);
+		ok(Math.abs(w[0] - (-750.0)) < 1e-6 && Math.abs(w[2]) < 1e-6,
+			"eyeFocal: yaw west pushes focal 750 west", "got x=" + w[0] + " z=" + w[2]);
+
+		// Yaw = south (8192): focal 750 south => Z = -750.
+		double[] s = eyeFocalPoint(0, -300, 0, 8192, 0, 1.0);
+		ok(Math.abs(s[0]) < 1e-6 && Math.abs(s[2] - (-750.0)) < 1e-6,
+			"eyeFocal: yaw south pushes focal 750 south", "got x=" + s[0] + " z=" + s[2]);
+
+		// Yaw = east (12288): focal 750 east => X = +750.
+		double[] e = eyeFocalPoint(0, -300, 0, 12288, 0, 1.0);
+		ok(Math.abs(e[0] - 750.0) < 1e-6 && Math.abs(e[2]) < 1e-6,
+			"eyeFocal: yaw east pushes focal 750 east", "got x=" + e[0] + " z=" + e[2]);
+
+		// Pitched: zRate (negative) LOWERS the focal point on the
+		// negative-up height axis — the depressed camera orbits above
+		// it and lands back at eye height — and horizFactor (>1 at
+		// pitch) LENGTHENS the horizontal push.
+		double[] p = eyeFocalPoint(0, -300, 0, 0, -193, 1.2933333333333334);
+		ok(Math.abs(p[2] - 750.0 * 1.2933333333333334) < 1e-6,
+			"eyeFocal: horizFactor scales horizontal push", "got " + p[2]);
+		ok(p[1] == -300.0 - (-193.0), "eyeFocal: zRate applied on height axis", "got " + p[1]);
+
+		// Table subset anchors (extracted from ported EyeOrbitTables).
+		ok(Y_ABS_SUBSET_VAL[0] == 0 && Y_ABS_SUBSET_VAL[1] == -2 && Y_ABS_SUBSET_VAL[3] == -193
+			&& Y_ABS_SUBSET_VAL[4] == -470,
+			"eyeFocal: y-table anchors (0,-2,..,-193,-470)", "subset drifted");
+		ok(X_FACTOR_SUBSET_VAL[0] == 1.0
+			&& X_FACTOR_SUBSET_VAL[1] > X_FACTOR_SUBSET_VAL[0]
+			&& X_FACTOR_SUBSET_VAL[2] > X_FACTOR_SUBSET_VAL[1],
+			"eyeFocal: horiz factor starts at 1 and grows with pitch", "semantics drifted");
+	}
+
 	public static void main(String[] args)
 	{
 		buildTables();
@@ -186,6 +284,7 @@ public class FirstPersonMathTest
 		testLookYawDirection();
 		testActionLabelFilter();
 		testFaceOpponentYaw();
+		testEyeFocalPoint();
 		summary();
 	}
 

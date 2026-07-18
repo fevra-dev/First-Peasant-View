@@ -29,9 +29,13 @@ package com.firstperson;
  * geometry, ported verbatim from Zoinkwiz/FirstPerson's
  * PreCalculatedTransformations (commit a7d4c5c, BSD-2, header retained
  * above). Index = pitch(JAU14) / PITCH_SCALE(8). yAxisAbsoluteChange:
- * vertical offset of the camera below the focal point at that pitch.
- * xAndYAxisChangeWithPitch: horizontal shrink factor (cos-pitch-like).
- * Orbit distance at pitch 0 is EyeCameraDriver.ORBIT_DISTANCE_AT_PITCH_0.
+ * vertical offset (negative = camera above the focal point) at that
+ * pitch. xAndYAxisChangeWithPitch: horizontal orbit-distance
+ * MULTIPLIER — it starts at 1.0 and GROWS with pitch (1.29 at index
+ * 64, 1.51 at 128): the engine's orbit gets longer as the camera
+ * pitches, which is also why the measured mode-0 plateau (1062 units
+ * at pitch 691) exceeds the 750-unit pitch-0 base. Orbit distance at
+ * pitch 0 is EyeCameraDriver.ORBIT_DISTANCE_AT_PITCH_0.
  * These are measured calibrations of closed engine behavior, not
  * derivations — recalibrate against the camToEyeUnits instrument
  * (characterization session item 4 in the spec).
