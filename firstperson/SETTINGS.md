@@ -53,6 +53,29 @@ lever.)
 `117HD near-plane margin` on the same readout: how far the camera is
 from 117HD's clip plane (50 units). Positive/green = no clipping risk.
 
+## Eye view (Phase 1b)
+
+| Setting | What it does |
+|---|---|
+| **Eye view key** | Switches between the orbit view (clickable) and the true eye-level view. In eye view the camera sits at your character's eyes — real first person — but the engine treats it as a spectator camera: **you cannot click NPCs or objects**. The crosshair becomes an open ring to say so. |
+| **Drop eye view on combat** | Combat returns you to the clickable view automatically — whether you attacked, something targeted you, or you took damage. The face-opponent turn then orients the fight. |
+| **Drop eye view on click** | A left-click on the scene in eye view switches back to orbit. That click is spent on the switch; the next one interacts normally. |
+| **Return to eye view after combat** | A few seconds after a combat-triggered drop ends, eye view resumes. Only combat drops auto-return — click and cutscene drops stay in orbit until you switch back. |
+| **Orbit camera collision** | In orbit view, walls between the camera and you pull the zoom in; small rooms that stay blocked gently raise the pitch until the view clears, then it eases back out. |
+| **Guard clicks after view switch** | Absorbs scene clicks for ~0.4s after leaving eye view while the camera is still travelling (amber crosshair dot) — prevents clicking the wrong thing mid-flight. Passive; nothing is ever clicked for you. |
+
+**Closeness default is now 1034** (was 1800): measured 2026-07-12, the
+engine stops honoring the scalar around ~1200 — cam-to-eye froze at
+~1062 units across 973–1207 — so 1034 is the operator-preferred value
+at the plateau knee. Higher values changed nothing. (The ported orbit
+tables independently reproduce this: the mode-1 orbit model predicts
+~1052 units at pitch 691, matching the measurement within 1%.)
+
+**Known incompatibility:** Zoinkwiz's "First Person" plugin also
+drives the mode-1 camera per frame. Running both makes them fight;
+this plugin detects the fight, stands down to orbit, and logs a
+`[FPV]` conflict line. Run one or the other.
+
 ## Look (hold-to-look steering)
 
 | Setting | What it does |
@@ -137,6 +160,16 @@ the log, not watching the screen.
    serves focus rather than decoration, off by default.
 
 ### Phase 1b candidates (real research items, from live play)
+
+**Status 2026-07-18: designed, approved, and BUILT** — spec at
+`../docs/superpowers/specs/2026-07-16-phase1b-true-eye-design.md`,
+ADR-0002, and the "Eye view (Phase 1b)" section above. Camera
+collision → OrbitGuard (pull-in + pitch ladder); true eye placement →
+EYE state (mode 1 focal-point driver, the mode-1 interaction loss
+handled by the hybrid auto-drop design rather than avoided); slope
+handling → resolved by construction (eye height samples the tile per
+frame). Weapon viewmodel remains the open experiment. The items below
+are kept as the original research record.
 
 - **Camera collision / look clamping** (operator idea, and a good one):
   stop the camera's orbit from passing through walls — when a yaw/pitch

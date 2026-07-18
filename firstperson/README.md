@@ -820,6 +820,23 @@ which is the current API surface and what Plugin Hub review expects.
 
 ## Phase 1b, not started, needs more groundwork before coding
 
+**SUPERSEDED 2026-07-18: Phase 1b is designed, approved, and built.**
+Spec: `../docs/superpowers/specs/2026-07-16-phase1b-true-eye-design.md`;
+ADR: `../adr/0002-two-state-camera-eye-orbit.md`; settings guide:
+SETTINGS.md "Eye view (Phase 1b)". The closeness plateau was measured
+(2026-07-12 `[FPV]` logs: cam-to-eye frozen ~1062 units across
+closeness 973–1207 — mode 0 bottoms out 7–8 tiles out), which settled
+the route: camera mode 1 with a per-frame focal-point driver (EYE
+state), hybrid with the interactive orbit (ORBIT state), single-writer
+camera ownership semgrep-enforced. **Correction to the paragraph
+below:** the claim that Zoinkwiz's repo never contained GPU code was
+itself wrong — the git history shows it was built (`dc73923 "Add joint
+gpu and cpu modes"`), then deliberately removed from master (`52eb70a`,
+`5a45682`); it survives on branches `gpu-2` and `gpu-with-detached` as
+a full GPU-plugin fork (~35 files, GLSL/OpenCL). That removal
+strengthens the mode-1-first decision. The section below is kept as
+the original research record.
+
 - GPU vertex-shader custom projection pass for true eye-level placement
   while staying in mode 0. **Correction from the deep-research pass**:
   this was previously described as real prior art via Zoinkwiz's
