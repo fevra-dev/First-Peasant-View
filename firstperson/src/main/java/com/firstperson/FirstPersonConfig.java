@@ -39,11 +39,11 @@ public interface FirstPersonConfig extends Config
 	@ConfigItem(
 		keyName = "zoomCloseness",
 		name = "Closeness",
-		description = "How far in first-person zooms. 1400 is the Camera plugin's proven expanded limit; higher is untested territory that gets the camera nearer the head and reduces how often walls and trees sit between the camera and your view. The camera-distance debug readout shows the effect live"
+		description = "How far in the orbit camera zooms. Default 1034: the operator-preferred value, sitting at the measured plateau knee — the engine stops honoring higher values around ~1200 (2026-07-12 measurements), so bigger numbers change nothing. Applies live; the camera-distance debug readout shows the effect"
 	)
 	default int zoomCloseness()
 	{
-		return 1800;
+		return 1034;
 	}
 
 	@ConfigItem(
@@ -225,6 +225,66 @@ public interface FirstPersonConfig extends Config
 	default boolean showCameraDistanceDebug()
 	{
 		return false;
+	}
+
+	@ConfigItem(
+		keyName = "eyeViewKey",
+		name = "Eye view key",
+		description = "Switches between the interactive orbit view and the true eye-level view (camera mode 1) while first-person is active. In eye view you cannot click NPCs or objects — the crosshair becomes a ring to show it. Same keybind advice as the toggle key"
+	)
+	default Keybind eyeViewKey()
+	{
+		return Keybind.NOT_SET;
+	}
+
+	@ConfigItem(
+		keyName = "autoDropOnCombat",
+		name = "Drop eye view on combat",
+		description = "Leaves eye view for the clickable orbit view the moment combat starts — whether you attacked, something targeted you, or you took damage"
+	)
+	default boolean autoDropOnCombat()
+	{
+		return true;
+	}
+
+	@ConfigItem(
+		keyName = "autoDropOnClick",
+		name = "Drop eye view on click",
+		description = "A left-click on the game scene while in eye view returns to the orbit view. That click is spent on the switch; the next one interacts normally"
+	)
+	default boolean autoDropOnClick()
+	{
+		return true;
+	}
+
+	@ConfigItem(
+		keyName = "autoReturnToEye",
+		name = "Return to eye view after combat",
+		description = "After a combat-triggered drop, returns to eye view once the fight has been over for a few seconds. Only combat drops return automatically — leaving eye view by click or during a cutscene stays in orbit until you switch back yourself"
+	)
+	default boolean autoReturnToEye()
+	{
+		return true;
+	}
+
+	@ConfigItem(
+		keyName = "orbitGuard",
+		name = "Orbit camera collision",
+		description = "In orbit view, when a wall sits between the camera and you, pulls the zoom in; if it is still blocked at maximum zoom (small rooms), gently raises the pitch until the view clears, then eases back"
+	)
+	default boolean orbitGuard()
+	{
+		return true;
+	}
+
+	@ConfigItem(
+		keyName = "guardTransitionClicks",
+		name = "Guard clicks after view switch",
+		description = "For a fraction of a second after leaving eye view the camera is still travelling, so a click can land on the wrong thing. This absorbs scene clicks during that window (~0.4s). Passive blocking only — nothing is clicked for you, ever"
+	)
+	default boolean guardTransitionClicks()
+	{
+		return true;
 	}
 
 	@ConfigItem(
