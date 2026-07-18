@@ -905,41 +905,55 @@ public class FirstPersonMathTest
 	// override detector made the player model flash into view on any
 	// transient detector wobble (combat nudges, pitch pinned at its
 	// clamp). Hiding is unconditional while active+enabled.
-	static boolean renderCallbackShouldDraw(boolean pluginActive, boolean hideOwnModelEnabled, boolean isLocalPlayerRenderable)
+	// Phase 1b: gains eyeState — own-model hiding is FORCED in EYE
+	// regardless of the config, since the camera sits at the player's
+	// eyes there (you'd be looking at the inside of your own head).
+	static boolean renderCallbackShouldDraw(boolean pluginActive, boolean hideOwnModelEnabled,
+		boolean isLocalPlayerRenderable, boolean eyeState)
 	{
-		if (!pluginActive || !hideOwnModelEnabled || !isLocalPlayerRenderable)
+		if (!pluginActive || !isLocalPlayerRenderable)
 		{
 			return true;
 		}
-		return false;
+		if (eyeState)
+		{
+			return false;
+		}
+		return !hideOwnModelEnabled;
 	}
 
 	static void testRenderCallbackDecisionTable()
 	{
-		// The ONE combination that should ever hide anything: plugin
-		// active, feature on, this IS the local player.
-		ok(!renderCallbackShouldDraw(true, true, true), "hides local player when active+enabled", "");
+		// Spot checks on the named behaviors.
+		ok(!renderCallbackShouldDraw(true, true, true, false), "hides local player when active+enabled (ORBIT)", "");
+		ok(!renderCallbackShouldDraw(true, false, true, true), "EYE forces hide even with hideOwnModel off", "");
+		ok(renderCallbackShouldDraw(false, true, true, true), "plugin inactive: always draws, even 'in' EYE", "");
+		ok(renderCallbackShouldDraw(true, false, true, false), "ORBIT + hideOwnModel off: draws", "");
+		ok(renderCallbackShouldDraw(true, true, false, true), "not the local player: always draws", "");
 
-		// Every other combination must draw (return true).
-		ok(renderCallbackShouldDraw(false, true, true), "plugin inactive: still draws even with hideOwnModel on", "");
-		ok(renderCallbackShouldDraw(true, false, true), "hideOwnModel off: still draws even while active", "");
-		ok(renderCallbackShouldDraw(true, true, false), "not the local player renderable: always draws (NPCs, other players, objects unaffected)", "");
-
-		// Full exhaustive sweep of all 8 combinations: exactly one
-		// should hide, the rest must draw. Catches any future edit that
-		// accidentally changes the logic to hide in more than one case.
+		// Full exhaustive sweep, 32 combinations (4 real inputs + one
+		// spare bit exercising both parities). Hidden iff: active AND
+		// local AND (config OR eye).
 		int hideCount = 0;
-		for (int i = 0; i < 8; i++)
+		for (int i = 0; i < 32; i++)
 		{
 			boolean a = (i & 1) != 0;
-			boolean b = (i & 2) != 0;
-			boolean c = (i & 4) != 0;
-			if (!renderCallbackShouldDraw(a, b, c))
+			boolean cfg = (i & 2) != 0;
+			boolean loc = (i & 4) != 0;
+			boolean eye = (i & 8) != 0;
+			boolean draw = renderCallbackShouldDraw(a, cfg, loc, eye);
+			boolean expectHide = a && loc && (cfg || eye);
+			ok(draw == !expectHide,
+				"renderCallback combo " + i + " (a=" + a + " cfg=" + cfg + " loc=" + loc + " eye=" + eye + ")",
+				"draw=" + draw);
+			if (!draw)
 			{
 				hideCount++;
 			}
 		}
-		ok(hideCount == 1, "exactly one of 8 input combinations hides the model, all others draw", "got " + hideCount + " hiding combinations");
+		// active AND local fixes 2 bits (8 combos left over cfg/eye/
+		// spare); (cfg OR eye) holds in 6 of those 8.
+		ok(hideCount == 6, "exactly 6 of 32 combinations hide the model", "got " + hideCount);
 	}
 
 	// ====================================================================

@@ -120,7 +120,8 @@ class FirstPersonRenderCallback implements RenderCallback
 		return shouldDraw(
 			plugin.isActive(),
 			config.hideOwnModel(),
-			isLocalPlayerRenderable
+			isLocalPlayerRenderable,
+			plugin.getCameraState() == CameraStateMachine.CamState.EYE
 		);
 	}
 
@@ -138,13 +139,20 @@ class FirstPersonRenderCallback implements RenderCallback
 	 * option is on. A real cutscene showing an invisible player is the
 	 * accepted trade, documented here so it reads as a decision.
 	 */
-	static boolean shouldDraw(boolean pluginActive, boolean hideOwnModelEnabled, boolean isLocalPlayerRenderable)
+	static boolean shouldDraw(boolean pluginActive, boolean hideOwnModelEnabled,
+		boolean isLocalPlayerRenderable, boolean eyeState)
 	{
-		if (!pluginActive || !hideOwnModelEnabled || !isLocalPlayerRenderable)
+		if (!pluginActive || !isLocalPlayerRenderable)
 		{
 			return true;
 		}
-
-		return false;
+		if (eyeState)
+		{
+			// Camera at the eyes (Phase 1b EYE state): the own model
+			// MUST be hidden or the player is looking at the inside of
+			// their own head. Forced, not config-gated (spec HUD).
+			return false;
+		}
+		return !hideOwnModelEnabled;
 	}
 }
