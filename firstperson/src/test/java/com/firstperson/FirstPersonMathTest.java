@@ -566,6 +566,68 @@ public class FirstPersonMathTest
 		ok(hitsplatRise(1100, 1100, 26) == 26, "hitsplat: full rise at end", "");
 	}
 
+	// === Mirrors FirstPersonPlugin.combatClosenessFor (Phase 1c) ===
+	// Taller opponent => farther camera. 200 = humanoid reference (same
+	// constant as the eye driver's height); 0.8 zoom-units per
+	// height-unit is the first-guess scale, [FPV]-logged for calibration.
+	static int combatClosenessFor(int base, boolean auto, int targetLogicalHeight)
+	{
+		int v = base;
+		if (auto && targetLogicalHeight > 0)
+		{
+			v = base - (int) Math.round((targetLogicalHeight - 200) * 0.8);
+		}
+		return Math.max(512, Math.min(v, 1207));
+	}
+
+	static void testCombatCloseness()
+	{
+		ok(combatClosenessFor(1052, false, 999) == 1052, "combatZoom: auto off returns base", "");
+		ok(combatClosenessFor(1052, true, 200) == 1052, "combatZoom: reference height unchanged", "");
+		ok(combatClosenessFor(1052, true, 0) == 1052, "combatZoom: unknown height (0) returns base", "");
+		ok(combatClosenessFor(1052, true, 400) == 1052 - 160, "combatZoom: taller target zooms out",
+			"got " + combatClosenessFor(1052, true, 400));
+		ok(combatClosenessFor(1052, true, 150) == 1052 + 40, "combatZoom: shorter target zooms in slightly",
+			"got " + combatClosenessFor(1052, true, 150));
+		ok(combatClosenessFor(1052, true, 5000) == 512, "combatZoom: clamps at vanilla floor", "");
+		ok(combatClosenessFor(1207, true, 10) == 1207, "combatZoom: clamps at plateau cap", "");
+		// The operator's measured sweet spot survives as the default's
+		// output for a goblin-scale opponent (within one ease step).
+		int goblin = combatClosenessFor(1052, true, 190);
+		ok(Math.abs(goblin - 1052) <= 14, "combatZoom: goblin-scale stays near 1052", "got " + goblin);
+	}
+
+	// === Mirrors FirstPersonLookHandler.arrowAxis (Phase 1c) ===
+	// First-person convention: left = yaw+ (CCW = view turns left),
+	// up = pitch- (toward the near-horizon floor = looking up). The
+	// engine's native arrows are orbit controls and read backwards.
+	static int arrowAxis(boolean negative, boolean positive)
+	{
+		if (negative == positive) return 0;
+		return positive ? 1 : -1;
+	}
+
+	static void testArrowKeyMapping()
+	{
+		ok(arrowAxis(false, false) == 0, "arrows: none held = no turn", "");
+		ok(arrowAxis(true, true) == 0, "arrows: both held cancel", "");
+		ok(arrowAxis(false, true) == 1, "arrows: positive side", "");
+		ok(arrowAxis(true, false) == -1, "arrows: negative side", "");
+		// Convention lock: yawAxis = arrowAxis(right, LEFT) so LEFT gives
+		// +1, and yaw+ is CCW (yaw 0=N, increasing N->W) — facing north,
+		// +yaw faces WEST, which IS the view turning left. Regression
+		// ties the mapping to the verified compass convention.
+		int yawAxisWithLeftHeld = arrowAxis(false, true);
+		int newFacing = Math.floorMod(0 + yawAxisWithLeftHeld * 4096, JAU14_FULL_CIRCLE);
+		ok(Math.abs(bearingDegrees(newFacing) - 270.0) < 1e-9,
+			"arrows: LEFT from north faces west (bearing 270) = view turned left",
+			"got bearing " + bearingDegrees(newFacing));
+		// pitchAxis = arrowAxis(up, DOWN): DOWN gives +1 = pitch increase
+		// = camera climbs = looking down. UP gives -1 = toward the flat
+		// near-horizon = looking up.
+		ok(arrowAxis(true, false) == -1, "arrows: UP means pitch decrease (look up)", "");
+	}
+
 	public static void main(String[] args)
 	{
 		buildTables();
@@ -592,6 +654,8 @@ public class FirstPersonMathTest
 		testAutoCameraWriter();
 		testOrbitGuardLadder();
 		testOwnHitsplatFade();
+		testCombatCloseness();
+		testArrowKeyMapping();
 		summary();
 	}
 

@@ -272,21 +272,52 @@ public interface FirstPersonConfig extends Config
 	@ConfigItem(
 		keyName = "orbitGuard",
 		name = "Orbit camera collision",
-		description = "In orbit view, when a wall sits between the camera and you for a while, slowly pulls the zoom in, then eases back — with a strict budget so it can never cycle against you. Pull-in only; see 'Indoor pitch assist' for the escalation"
+		description = "Slowly pulls the zoom in when something blocks the view, then eases back. OFF by default — the seventh session showed trees and fences carry sight-blocking flags too, so it fired constantly in ordinary terrain and read as random zooming. Turn on only if you prefer pull-in over seeing through walls"
 	)
 	default boolean orbitGuard()
+	{
+		return false;
+	}
+
+	@ConfigItem(
+		keyName = "indoorOverhead",
+		name = "Indoor overhead view",
+		description = "Inside a building (under a roof), smoothly raises the camera pitch to a high view of the room, so you see your character's space without wall clipping. Hands pitch back the moment you step outside or touch the camera yourself"
+	)
+	default boolean indoorOverhead()
 	{
 		return true;
 	}
 
 	@ConfigItem(
-		keyName = "indoorPitchAssist",
-		name = "Indoor pitch assist",
-		description = "When the collision pull-in bottoms out and the view is still blocked (small rooms), gently raises the camera pitch until it clears. OFF by default — the sixth session found automatic pitch movement fights the player more than it helps. Turn on if you want the full indoor auto-correction"
+		keyName = "arrowKeyLook",
+		name = "First-person arrow keys",
+		description = "Takes over the arrow keys with first-person convention: left looks left, up looks up. The engine's native arrows are orbit controls and read backwards in first person (Zoinkwiz's plugin ships the same inversion, default on). Pairs with the core Key Remapping plugin's WASD-to-arrows"
 	)
-	default boolean indoorPitchAssist()
+	default boolean arrowKeyLook()
 	{
-		return false;
+		return true;
+	}
+
+	@Range(min = 0, max = 1207)
+	@ConfigItem(
+		keyName = "combatCloseness",
+		name = "Combat closeness",
+		description = "During combat the zoom eases smoothly to this value, then eases back a few seconds after the fight (1052 measured best against a goblin in the seventh session). 0 turns the feature off"
+	)
+	default int combatCloseness()
+	{
+		return 1052;
+	}
+
+	@ConfigItem(
+		keyName = "combatClosenessAuto",
+		name = "Scale combat zoom by target size",
+		description = "Adjusts the combat zoom by the opponent's height — taller monsters get a farther camera so they fit in frame. The [FPV] log records each computed value for tuning"
+	)
+	default boolean combatClosenessAuto()
+	{
+		return true;
 	}
 
 	@ConfigItem(

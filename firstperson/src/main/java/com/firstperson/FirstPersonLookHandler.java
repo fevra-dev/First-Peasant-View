@@ -1,8 +1,10 @@
 package com.firstperson;
 
+import java.awt.event.KeyEvent;
 import javax.inject.Inject;
 import net.runelite.api.Client;
 import net.runelite.api.Point;
+import net.runelite.client.input.KeyListener;
 
 /**
  * Hold-to-look: while the configured key is held, nudges the camera yaw and
@@ -52,8 +54,28 @@ import net.runelite.api.Point;
  * correctness-of-reasoning fix here, not a behavior-preserving one,
  * since the framerate-independence change above does alter behavior.
  */
-class FirstPersonLookHandler implements Runnable
+class FirstPersonLookHandler implements Runnable, KeyListener
 {
+	// Arrow-key look (seventh-session fix): the engine's native arrow
+	// keys are ORBIT controls — "move the camera leftward around the
+	// player" — which reads backwards in first person. While the plugin
+	// is active and arrowKeyLook is on, arrow presses are consumed here
+	// and drive the targets with first-person convention instead: left
+	// looks left (yaw+, CCW), up looks up (pitch toward 0). Zoinkwiz's
+	// shipped plugin does the same inversion, default on (inverseKeys).
+	// This also gives the core Key Remapping plugin's WASD->arrows a
+	// first-person-correct landing spot. Same manual-writer category as
+	// the cursor steering (player's hands on the keys), so the ADR-0002
+	// writer list is unchanged.
+	private static final double ARROW_YAW_JAU14_PER_SECOND = 4096.0;  // 90 deg/sec
+	private static final double ARROW_PITCH_JAU14_PER_SECOND = 2048.0; // 45 deg/sec
+
+	// AWT thread writes, client thread reads.
+	private volatile boolean arrowLeft;
+	private volatile boolean arrowRight;
+	private volatile boolean arrowUp;
+	private volatile boolean arrowDown;
+
 	// JAU14, confirmed via Client.java's own javadoc: 16384 units/circle.
 	private static final int JAU14_FULL_CIRCLE = 16384;
 	// Matches Zoinkwiz/FirstPerson's real PreCalculatedTransformations.MAX_PITCH
@@ -120,7 +142,8 @@ class FirstPersonLookHandler implements Runnable
 	@Override
 	public void run()
 	{
-		if (!plugin.isActive() || !lookHeld || plugin.isCameraOverridden())
+		boolean arrowsActive = config.arrowKeyLook() && (arrowLeft || arrowRight || arrowUp || arrowDown);
+		if (!plugin.isActive() || plugin.isCameraOverridden() || (!lookHeld && !arrowsActive))
 		{
 			return;
 		}
@@ -128,10 +151,10 @@ class FirstPersonLookHandler implements Runnable
 		long now = System.nanoTime();
 		if (lastFrameNanos == 0L)
 		{
-			// First frame since activation or since the look key was last
-			// pressed. No prior timestamp to diff against, so just record
-			// this one and skip movement for one frame rather than
-			// compute a nonsense huge delta-time.
+			// First frame since activation or since input last resumed.
+			// No prior timestamp to diff against, so just record this one
+			// and skip movement for one frame rather than compute a
+			// nonsense huge delta-time.
 			lastFrameNanos = now;
 			return;
 		}
@@ -141,6 +164,15 @@ class FirstPersonLookHandler implements Runnable
 		// or this is somehow the first real frame despite the check
 		// above) turning into one huge, disorienting camera snap.
 		deltaSeconds = Math.min(deltaSeconds, 0.25);
+
+		if (arrowsActive)
+		{
+			driveArrows(deltaSeconds);
+		}
+		if (!lookHeld)
+		{
+			return;
+		}
 
 		int centerX = client.getViewportWidth() / 2 + client.getViewportXOffset();
 		int centerY = client.getViewportHeight() / 2 + client.getViewportYOffset();
@@ -227,5 +259,86 @@ class FirstPersonLookHandler implements Runnable
 	private static int clamp(int value, int min, int max)
 	{
 		return Math.max(min, Math.min(max, value));
+	}
+
+	/**
+	 * First-person arrow mapping, mirrored in FirstPersonMathTest
+	 * testArrowKeyMapping(): left = yaw+ (CCW = view turns left),
+	 * up = pitch- (toward the near-horizon floor = looking up).
+	 */
+	static int arrowAxis(boolean negative, boolean positive)
+	{
+		if (negative == positive)
+		{
+			return 0;
+		}
+		return positive ? 1 : -1;
+	}
+
+	private void driveArrows(double deltaSeconds)
+	{
+		int yawAxis = arrowAxis(arrowRight, arrowLeft);   // left = +yaw (look left)
+		int pitchAxis = arrowAxis(arrowUp, arrowDown);    // down = +pitch (look down)
+
+		if (yawAxis != 0)
+		{
+			int delta = (int) Math.round(yawAxis * ARROW_YAW_JAU14_PER_SECOND * deltaSeconds);
+			int newYaw = Math.floorMod(client.getCameraYawTarget() + delta, JAU14_FULL_CIRCLE);
+			client.setCameraYawTarget(newYaw);
+		}
+		if (pitchAxis != 0)
+		{
+			int delta = (int) Math.round(pitchAxis * ARROW_PITCH_JAU14_PER_SECOND * deltaSeconds);
+			int newPitch = clamp(client.getCameraPitchTarget() + delta, 0, MAX_PITCH_TARGET);
+			client.setCameraPitchTarget(newPitch);
+		}
+	}
+
+	/** Plugin calls on deactivation so no arrow reads as still held. */
+	void clearArrows()
+	{
+		arrowLeft = false;
+		arrowRight = false;
+		arrowUp = false;
+		arrowDown = false;
+	}
+
+	@Override
+	public void keyTyped(KeyEvent e)
+	{
+	}
+
+	@Override
+	public void keyPressed(KeyEvent e)
+	{
+		if (!plugin.isActive() || !config.arrowKeyLook())
+		{
+			return;
+		}
+		switch (e.getKeyCode())
+		{
+			case KeyEvent.VK_LEFT: arrowLeft = true; e.consume(); break;
+			case KeyEvent.VK_RIGHT: arrowRight = true; e.consume(); break;
+			case KeyEvent.VK_UP: arrowUp = true; e.consume(); break;
+			case KeyEvent.VK_DOWN: arrowDown = true; e.consume(); break;
+			default: break;
+		}
+	}
+
+	@Override
+	public void keyReleased(KeyEvent e)
+	{
+		// Releases are always processed for tracked keys (even if the
+		// config was toggled mid-hold) so a flag can never stick; only
+		// consumed when we own the keys.
+		boolean owned = plugin.isActive() && config.arrowKeyLook();
+		switch (e.getKeyCode())
+		{
+			case KeyEvent.VK_LEFT: arrowLeft = false; if (owned) e.consume(); break;
+			case KeyEvent.VK_RIGHT: arrowRight = false; if (owned) e.consume(); break;
+			case KeyEvent.VK_UP: arrowUp = false; if (owned) e.consume(); break;
+			case KeyEvent.VK_DOWN: arrowDown = false; if (owned) e.consume(); break;
+			default: break;
+		}
 	}
 }

@@ -194,7 +194,7 @@ class OrbitGuard
 			zoomBoost = 0;
 			plugin.applyGuardZoom(0);
 		}
-		writer.clearGuardPitchGoal();
+		writer.clearPitchGoal();
 	}
 
 	/**
@@ -254,10 +254,10 @@ class OrbitGuard
 				}
 				break;
 			case PHASE_PITCHING:
-				writer.setGuardPitchGoal(PITCH_RAISE_CAP);
+				writer.setPitchGoal(PITCH_RAISE_CAP);
 				break;
 			case PHASE_EASING:
-				writer.clearGuardPitchGoal();
+				writer.clearPitchGoal();
 				if (zoomBoost > 0)
 				{
 					zoomBoost = Math.max(0, zoomBoost - ZOOM_STEP);

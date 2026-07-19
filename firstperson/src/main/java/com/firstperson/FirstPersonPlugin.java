@@ -290,6 +290,27 @@ public class FirstPersonPlugin extends Plugin
 	// defaults.
 	private boolean zoomDefaultsCaptured;
 
+	// Indoor overhead view (seventh-session request): under a roof, ease
+	// pitch up to an overhead room view. Roof flag is a stable binary
+	// signal (unlike the guard's LoS test), debounced on both edges so
+	// doorways don't flicker it. Armed only on the edge — if the player
+	// takes the camera back (writer hijack clears the goal), it stays
+	// theirs until they leave and re-enter.
+	private static final int INDOOR_CONFIRM_FRAMES = 25;
+	static final int INDOOR_OVERHEAD_PITCH = 2600; // ~57 deg, tune live
+	private int underRoofStreak;
+	private int outdoorStreak;
+	private boolean indoorEngaged;
+
+	// Combat closeness easing (seventh-session request): on engagement
+	// the zoom eases smoothly to a combat value (optionally scaled by
+	// the opponent's height), then eases back a few seconds after the
+	// fight. -1 = inactive.
+	private static final int COMBAT_ZOOM_EASE_STEP = 14; // per frame, smooth ~0.5-1s
+	private static final long COMBAT_ZOOM_LINGER_MS = 3000;
+	private int combatZoomCurrent = -1;
+	private long combatZoomQuietMs;
+
 	// YAW ONLY, second in-client session finding: pitch is clamped by the
 	// engine at both ends of its range (floor 1024, ceiling varies with
 	// the relaxer), and holding arrow-down pins actual pitch at the floor
@@ -372,14 +393,19 @@ public class FirstPersonPlugin extends Plugin
 		{
 			if (config.orbitGuard())
 			{
-				orbitGuard.frame(this, autoWriter, config.indoorPitchAssist());
+				// Pitch escalation permanently false here: indoor pitch
+				// is owned by the overhead driver below, on the stable
+				// roof flag, not the guard's oscillation-prone LoS test.
+				orbitGuard.frame(this, autoWriter, false);
 			}
+			driveIndoorOverhead();
+			driveCombatZoom(nowMs);
 		}
 		catch (RuntimeException ex)
 		{
-			// Fail-open (grill finding #7): a guard bug means no
+			// Fail-open (grill finding #7): a correction bug means no
 			// correction, never a broken camera or a dead frame driver.
-			log.warn("[FPV] orbit guard frame failed", ex);
+			log.warn("[FPV] orbit correction frame failed", ex);
 		}
 		autoWriter.frame(lookHandler.isLookHeld());
 
@@ -408,6 +434,118 @@ public class FirstPersonPlugin extends Plugin
 				}
 			}
 		}
+	}
+
+	private void driveIndoorOverhead()
+	{
+		if (!config.indoorOverhead())
+		{
+			if (indoorEngaged)
+			{
+				indoorEngaged = false;
+				autoWriter.clearPitchGoal();
+			}
+			return;
+		}
+
+		boolean under = orbitGuard.isPlayerUnderRoof();
+		if (under)
+		{
+			underRoofStreak++;
+			outdoorStreak = 0;
+		}
+		else
+		{
+			outdoorStreak++;
+			underRoofStreak = 0;
+		}
+
+		// Edge-triggered only: after a writer hijack (player took the
+		// camera) the goal stays cleared until they leave and re-enter.
+		if (!indoorEngaged && underRoofStreak == INDOOR_CONFIRM_FRAMES)
+		{
+			indoorEngaged = true;
+			autoWriter.setPitchGoal(INDOOR_OVERHEAD_PITCH);
+			log.info("[FPV] indoor overhead engaged (pitch goal {})", INDOOR_OVERHEAD_PITCH);
+		}
+		else if (indoorEngaged && outdoorStreak == INDOOR_CONFIRM_FRAMES)
+		{
+			indoorEngaged = false;
+			autoWriter.clearPitchGoal();
+			log.info("[FPV] indoor overhead released (pitch handed back)");
+		}
+	}
+
+	/** Pure. Mirrored in FirstPersonMathTest.testCombatCloseness(). */
+	static int combatClosenessFor(int base, boolean auto, int targetLogicalHeight)
+	{
+		int v = base;
+		if (auto && targetLogicalHeight > 0)
+		{
+			// Taller opponent => farther camera. 200 = humanoid
+			// reference height (the same constant the eye driver uses);
+			// 0.8 zoom-units per height-unit is a first guess — every
+			// computed value is [FPV]-logged for live calibration.
+			v = base - (int) Math.round((targetLogicalHeight - 200) * 0.8);
+		}
+		return Math.max(512, Math.min(v, OrbitGuard.ZOOM_MAX));
+	}
+
+	private void driveCombatZoom(long nowMs)
+	{
+		int base = config.combatCloseness();
+		if (base <= 0 || !config.lockZoom())
+		{
+			return;
+		}
+
+		Player local = client.getLocalPlayer();
+		Actor opponent = local == null ? null : local.getInteracting();
+		boolean fighting = isCombatWorthy(opponent);
+
+		int goal;
+		if (fighting)
+		{
+			combatZoomQuietMs = 0;
+			goal = combatClosenessFor(base, config.combatClosenessAuto(), opponent.getLogicalHeight());
+			if (combatZoomCurrent < 0)
+			{
+				combatZoomCurrent = config.zoomCloseness();
+				log.info("[FPV] combat zoom engaging: target {} (opponent height {}, base {})",
+					goal, opponent.getLogicalHeight(), base);
+			}
+		}
+		else
+		{
+			if (combatZoomCurrent < 0)
+			{
+				return; // inactive
+			}
+			if (combatZoomQuietMs == 0)
+			{
+				combatZoomQuietMs = nowMs;
+			}
+			if (nowMs - combatZoomQuietMs < COMBAT_ZOOM_LINGER_MS)
+			{
+				return; // hold the combat framing through the linger
+			}
+			goal = config.zoomCloseness();
+		}
+
+		if (combatZoomCurrent == goal)
+		{
+			if (!fighting)
+			{
+				// Eased all the way back: done, hand zoom to the player.
+				combatZoomCurrent = -1;
+				log.info("[FPV] combat zoom released");
+			}
+			return;
+		}
+
+		int step = Math.min(COMBAT_ZOOM_EASE_STEP, Math.abs(goal - combatZoomCurrent));
+		combatZoomCurrent += goal > combatZoomCurrent ? step : -step;
+		applyLiveZoom(combatZoomCurrent);
 	}
 
 	private void runOverrideDetector()
@@ -475,6 +613,10 @@ public class FirstPersonPlugin extends Plugin
 		autoWriter.reset();
 		orbitGuard.reset(this, autoWriter);
 		combatDropArmed = false;
+		combatZoomCurrent = -1;
+		indoorEngaged = false;
+		underRoofStreak = 0;
+		outdoorStreak = 0;
 	}
 
 	/** Every EYE -> ORBIT path funnels here, whatever the trigger. */
@@ -523,7 +665,18 @@ public class FirstPersonPlugin extends Plugin
 	/** Re-run the live zoom at closeness+boost. Client thread only. */
 	void applyGuardZoom(int boost)
 	{
-		int zoom = Math.min(config.zoomCloseness() + boost, OrbitGuard.ZOOM_MAX);
+		applyLiveZoom(config.zoomCloseness() + boost);
+	}
+
+	/**
+	 * Absolute live-zoom write, shared by the guard's pull-in and the
+	 * combat-closeness easing (guard is off by default; if both run,
+	 * last writer per frame wins and both ease, so no visible fight).
+	 * Client thread only.
+	 */
+	private void applyLiveZoom(int zoom)
+	{
+		zoom = Math.max(512, Math.min(zoom, OrbitGuard.ZOOM_MAX));
 		client.setVarcIntValue(VarClientID.CAMERA_ZOOM_SMALL_MAX, zoom);
 		client.setVarcIntValue(VarClientID.CAMERA_ZOOM_BIG_MAX, zoom);
 		client.runScript(ScriptID.CAMERA_DO_ZOOM, zoom, zoom);
@@ -657,6 +810,7 @@ public class FirstPersonPlugin extends Plugin
 			// in particular must not run off-thread).
 			keyManager.registerKeyListener(lookKeyListener);
 			keyManager.registerKeyListener(eyeKeyListener);
+			keyManager.registerKeyListener(lookHandler); // arrow-key look
 			mouseManager.registerMouseListener(mouseHandler);
 			drawManager.registerEveryFrameListener(lookHandler);
 			drawManager.registerEveryFrameListener(overrideTracker);
@@ -701,6 +855,8 @@ public class FirstPersonPlugin extends Plugin
 		{
 			keyManager.unregisterKeyListener(lookKeyListener);
 			keyManager.unregisterKeyListener(eyeKeyListener);
+			keyManager.unregisterKeyListener(lookHandler);
+			lookHandler.clearArrows();
 			mouseManager.unregisterMouseListener(mouseHandler);
 			drawManager.unregisterEveryFrameListener(lookHandler);
 			drawManager.unregisterEveryFrameListener(overrideTracker);
@@ -712,6 +868,10 @@ public class FirstPersonPlugin extends Plugin
 			pendingClickDrop = false;
 			pendingEyeToggle = false;
 			combatDropArmed = false;
+			combatZoomCurrent = -1;
+			indoorEngaged = false;
+			underRoofStreak = 0;
+			outdoorStreak = 0;
 
 			clientThread.invoke(() ->
 			{
@@ -812,6 +972,9 @@ public class FirstPersonPlugin extends Plugin
 			case "lockZoom":
 				clientThread.invoke(() ->
 				{
+					// A manual closeness change wins over any in-flight
+					// combat-zoom easing.
+					combatZoomCurrent = -1;
 					if (config.lockZoom())
 					{
 						applyInnerZoom();

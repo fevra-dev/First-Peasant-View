@@ -30,6 +30,11 @@ class AutoCameraWriter
 	static final int JAU14_FULL_CIRCLE = 16384;
 	static final double FACE_TURN_JAU14_PER_SECOND = 160.0 / 360.0 * JAU14_FULL_CIRCLE;
 	static final int FACE_TURN_DONE_JAU14 = 100;
+	// Continuous-tracking deadband: while holding aligned, drift must
+	// exceed this (~8.8 degrees) before stepping resumes, so a shuffling
+	// opponent doesn't micro-twitch the camera; once stepping, it
+	// converges back down to the done-threshold.
+	static final int FACE_TURN_RESUME_JAU14 = 400;
 	static final double GUARD_PITCH_JAU14_PER_SECOND = 800.0; // ~17.6 deg/sec, gentle
 
 	private final Client client;
@@ -40,6 +45,7 @@ class AutoCameraWriter
 
 	// Face-turn client state (moved from FirstPersonPlugin.driveFaceTurn).
 	private Actor faceTarget;
+	private boolean faceHolding; // aligned and waiting for real drift
 	private long lastFrameNanos;
 
 	// Guard client state: the pitch the guard currently wants, or -1.
@@ -79,15 +85,22 @@ class AutoCameraWriter
 	void armFaceTurn(Actor target)
 	{
 		faceTarget = target;
+		faceHolding = false;
 		lastFrameNanos = 0;
 	}
 
-	void setGuardPitchGoal(int pitchJau14)
+	/**
+	 * The single automated pitch-goal channel, shared by the OrbitGuard
+	 * (opt-in) and the indoor-overhead driver — they are never armed at
+	 * once by design, and both submit here rather than writing targets
+	 * (ADR-0002 rule 3).
+	 */
+	void setPitchGoal(int pitchJau14)
 	{
 		guardPitchGoal = pitchJau14;
 	}
 
-	void clearGuardPitchGoal()
+	void clearPitchGoal()
 	{
 		guardPitchGoal = -1;
 	}
@@ -143,10 +156,14 @@ class AutoCameraWriter
 	/**
 	 * Moved from FirstPersonPlugin.driveFaceTurn, minus the per-client
 	 * hijack check (now global, above) and the timing (now shared).
-	 * Behavior otherwise identical: tracks the opponent's LIVE position
-	 * (engage from range and you still end up facing them), steps at
-	 * 160 deg/sec, hands off once aligned, stands down when the
-	 * engagement ends. Orients the fight; never wrestles the player.
+	 * CONTINUOUS since the seventh session: instead of handing off once
+	 * aligned, the turn stays armed for the whole engagement and keeps
+	 * facing the opponent as they move ("if the monster moves away,
+	 * your camera is still set to the incorrect position"). It holds
+	 * silently while aligned, steps at 160 deg/sec when drift exceeds
+	 * the done-threshold, and still stands down the moment the
+	 * engagement ends or the player touches the camera (the global
+	 * hijack yield clears the whole writer for that engagement).
 	 */
 	private void driveFaceTurn(int currentYaw, double deltaSec)
 	{
@@ -176,11 +193,20 @@ class AutoCameraWriter
 		}
 		int goalYaw = CompassMath.yawForBearing(CompassMath.bearingToTarget(dxEast, dyNorth));
 		int diff = FirstPersonPlugin.signedCircularDiff(goalYaw, currentYaw, JAU14_FULL_CIRCLE);
-		if (Math.abs(diff) <= FACE_TURN_DONE_JAU14)
+		int drift = Math.abs(diff);
+		if (drift <= FACE_TURN_DONE_JAU14)
 		{
-			faceTarget = null;
+			// Aligned: hold, stay armed, keep tracking the engagement.
+			faceHolding = true;
 			return;
 		}
+		if (faceHolding && drift <= FACE_TURN_RESUME_JAU14)
+		{
+			// Deadband: shuffling inside ~9 degrees doesn't move the
+			// camera; real repositioning does.
+			return;
+		}
+		faceHolding = false;
 		int newYaw = stepToward(currentYaw, goalYaw, FACE_TURN_JAU14_PER_SECOND, deltaSec);
 		client.setCameraYawTarget(newYaw);
 		lastWrittenYaw = newYaw;
