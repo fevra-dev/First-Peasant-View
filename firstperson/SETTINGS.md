@@ -61,8 +61,17 @@ from 117HD's clip plane (50 units). Positive/green = no clipping risk.
 | **Drop eye view on combat** | Combat returns you to the clickable view automatically — whether you attacked, something targeted you, or you took damage. The face-opponent turn then orients the fight. |
 | **Drop eye view on click** | A left-click on the scene in eye view switches back to orbit. That click is spent on the switch; the next one interacts normally. |
 | **Return to eye view after combat** | A few seconds after a combat-triggered drop ends, eye view resumes. Only combat drops auto-return — click and cutscene drops stay in orbit until you switch back. |
-| **Orbit camera collision** | In orbit view, walls between the camera and you pull the zoom in; small rooms that stay blocked gently raise the pitch until the view clears, then it eases back out. |
+| **Orbit camera collision** | In orbit view, walls between the camera and you slowly pull the zoom in, then ease back. Retamed after the sixth session (it used to cycle and fight you): slower windows, gentler steps, and a strict budget — at most 4 interventions per minute, then it stands down. Pull-in only. |
+| **Indoor pitch assist** | The escalation the old guard did automatically: when pull-in bottoms out and the view is still blocked, gently raise pitch until it clears. **Off by default** — the sixth session found automatic pitch movement fights the player. |
+| **Show own hitsplats** | Damage you take rises and fades bottom-center, and the vitals HP bar flashes red — replaces the overhead hitsplats you can't see with your model hidden. |
 | **Guard clicks after view switch** | Absorbs scene clicks for ~0.4s after leaving eye view while the camera is still travelling (amber crosshair dot) — prevents clicking the wrong thing mid-flight. Passive; nothing is ever clicked for you. |
+
+**Sixth-session retune (2026-07-18):** Look mode now defaults to
+**Toggle** — steering with the cursor while clicking normally "felt
+the most natural for first person" and is the intended core play
+style; eye view stays the optional keybound extra. Closeness's floor
+dropped 896 → **512** (vanilla default distance): the old floor read
+as "always zoomed in too far" with no way out.
 
 **Closeness default is now 1034** (was 1800): measured 2026-07-12, the
 engine stops honoring the scalar around ~1200 — cam-to-eye froze at

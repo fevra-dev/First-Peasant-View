@@ -62,7 +62,87 @@ class FirstPersonOverlay extends Overlay
 			renderActionLabel(graphics);
 		}
 
+		if (config.showOwnHitsplats())
+		{
+			renderOwnHitsplats(graphics);
+		}
+
 		return null;
+	}
+
+	// Own-hitsplat display (sixth-session request): with your model
+	// hidden or the camera zoomed past it, the overhead hitsplats are
+	// invisible — damage you take rises and fades bottom-center instead,
+	// stacked newest-lowest, paired with the vitals card's HP-bar flash.
+	static final long HITSPLAT_LIFE_MS = 1100;
+	static final int HITSPLAT_RISE_PX = 26;
+	static final int HITSPLAT_STACK_PX = 18;
+	static final int HITSPLAT_BOTTOM_MARGIN_PX = 72;
+
+	/**
+	 * Pure fade curve, mirrored in FirstPersonMathTest
+	 * testOwnHitsplatFade(): fully opaque for the first 55% of life,
+	 * then a linear fade to zero. Returns 0..1; 0 outside the lifetime.
+	 */
+	static double hitsplatAlpha(long ageMs, long lifeMs)
+	{
+		if (ageMs < 0 || ageMs >= lifeMs)
+		{
+			return 0;
+		}
+		double t = ageMs / (double) lifeMs;
+		return t <= 0.55 ? 1.0 : (1.0 - t) / 0.45;
+	}
+
+	/** Pure rise curve, mirrored alongside: linear upward drift. */
+	static int hitsplatRise(long ageMs, long lifeMs, int risePx)
+	{
+		if (ageMs < 0 || ageMs >= lifeMs)
+		{
+			return risePx;
+		}
+		return (int) Math.round(risePx * (ageMs / (double) lifeMs));
+	}
+
+	private void renderOwnHitsplats(Graphics2D graphics)
+	{
+		long now = System.currentTimeMillis();
+		long[][] hits = plugin.getRecentOwnHits();
+
+		int cx = client.getViewportWidth() / 2 + client.getViewportXOffset();
+		int baseY = client.getViewportYOffset() + client.getViewportHeight() - HITSPLAT_BOTTOM_MARGIN_PX;
+
+		graphics.setFont(FontManager.getRunescapeBoldFont());
+		FontMetrics fm = graphics.getFontMetrics();
+
+		int stack = 0;
+		for (long[] hit : hits)
+		{
+			long atMs = hit[1];
+			if (atMs == 0)
+			{
+				continue;
+			}
+			long age = now - atMs;
+			double alpha = hitsplatAlpha(age, HITSPLAT_LIFE_MS);
+			if (alpha <= 0)
+			{
+				continue;
+			}
+			int amount = (int) hit[0];
+			String text = Integer.toString(amount);
+			int x = cx - fm.stringWidth(text) / 2;
+			int y = baseY - stack * HITSPLAT_STACK_PX - hitsplatRise(age, HITSPLAT_LIFE_MS, HITSPLAT_RISE_PX);
+
+			int a = (int) Math.round(alpha * 255);
+			// Zero = a block (vanilla's blue splat); damage = signal red.
+			java.awt.Color fill = amount > 0 ? Palette.SIGNAL_RED : Palette.PRAYER_CYAN;
+			graphics.setColor(Palette.withAlpha(Palette.WARM_BLACK, (int) (a * 0.6)));
+			graphics.drawString(text, x + 1, y + 1);
+			graphics.setColor(Palette.withAlpha(fill, a));
+			graphics.drawString(text, x, y);
+			stack++;
+		}
 	}
 
 	/**

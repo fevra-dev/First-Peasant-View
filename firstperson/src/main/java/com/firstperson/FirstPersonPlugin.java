@@ -372,7 +372,7 @@ public class FirstPersonPlugin extends Plugin
 		{
 			if (config.orbitGuard())
 			{
-				orbitGuard.frame(this, autoWriter);
+				orbitGuard.frame(this, autoWriter, config.indoorPitchAssist());
 			}
 		}
 		catch (RuntimeException ex)
@@ -878,19 +878,67 @@ public class FirstPersonPlugin extends Plugin
 		}
 	}
 
-	/** Incoming damage: the definitive combat signal (grill finding #1). */
+	/**
+	 * Incoming damage. Two consumers: the HUD's own-hitsplat display
+	 * (sixth-session request — with your model hidden or the camera
+	 * zoomed past it, overhead hitsplats are invisible) and, in EYE,
+	 * the definitive combat auto-drop signal (grill finding #1).
+	 */
 	@Subscribe
 	public void onHitsplatApplied(HitsplatApplied event)
 	{
-		if (!active || !config.autoDropOnCombat()
-			|| stateMachine.getState() != CameraStateMachine.CamState.EYE)
+		if (!active || event.getActor() != client.getLocalPlayer())
 		{
 			return;
 		}
-		if (event.getActor() == client.getLocalPlayer())
+
+		long nowMs = System.currentTimeMillis();
+		recordOwnHit(event.getHitsplat().getAmount(), nowMs);
+
+		if (config.autoDropOnCombat()
+			&& stateMachine.getState() == CameraStateMachine.CamState.EYE)
 		{
-			dropToOrbit(CameraStateMachine.CamEvent.COMBAT, System.currentTimeMillis(), true);
+			dropToOrbit(CameraStateMachine.CamEvent.COMBAT, nowMs, true);
 		}
+	}
+
+	// Own-hitsplat ring buffer for the HUD (client thread writes,
+	// render thread reads — kept tearing-tolerant: a torn read draws
+	// one number a frame late, nothing worse). Each entry: amount,
+	// timestamp ms.
+	static final int OWN_HIT_BUFFER = 5;
+	private final long[][] ownHits = new long[OWN_HIT_BUFFER][2];
+	private int ownHitNext;
+	private volatile long lastOwnHitMs;
+
+	private void recordOwnHit(int amount, long nowMs)
+	{
+		ownHits[ownHitNext][0] = amount;
+		ownHits[ownHitNext][1] = nowMs;
+		ownHitNext = (ownHitNext + 1) % OWN_HIT_BUFFER;
+		lastOwnHitMs = nowMs;
+	}
+
+	/** For the vitals card's HP-bar flash. */
+	long getLastOwnHitMs()
+	{
+		return lastOwnHitMs;
+	}
+
+	/**
+	 * Recent own hits, newest first: [amount, timestampMs] pairs.
+	 * For the bottom-center hitsplat display.
+	 */
+	long[][] getRecentOwnHits()
+	{
+		long[][] out = new long[OWN_HIT_BUFFER][2];
+		for (int i = 0; i < OWN_HIT_BUFFER; i++)
+		{
+			int idx = Math.floorMod(ownHitNext - 1 - i, OWN_HIT_BUFFER);
+			out[i][0] = ownHits[idx][0];
+			out[i][1] = ownHits[idx][1];
+		}
+		return out;
 	}
 
 	/**

@@ -452,11 +452,14 @@ public class FirstPersonMathTest
 	// reset on the opposite verdict, frozen on NO_VERDICT.
 	static final int G_CLEAR = 0, G_PULLING = 1, G_PITCHING = 2, G_EASING = 3;
 	static final int V_CLEAR = 0, V_OBSTRUCTED = 1, V_NO_VERDICT = 2;
-	static final int GUARD_CONFIRM_FRAMES = 8;
-	static final int GUARD_RELEASE_FRAMES = 30;
+	// Retamed after the sixth in-client session (guard cycled on a
+	// several-second period and fought the player): 8/30 -> 30/90, and
+	// PITCHING is now gated behind pitchAllowed (config, off by default).
+	static final int GUARD_CONFIRM_FRAMES = 30;
+	static final int GUARD_RELEASE_FRAMES = 90;
 
 	static int nextGuardPhase(int phase, int verdict, int obstructedStreak,
-		int clearStreak, boolean zoomAtMax, boolean easedOut)
+		int clearStreak, boolean zoomAtMax, boolean easedOut, boolean pitchAllowed)
 	{
 		if (verdict == V_NO_VERDICT) return phase;
 		switch (phase)
@@ -466,7 +469,8 @@ public class FirstPersonMathTest
 					? G_PULLING : G_CLEAR;
 			case G_PULLING:
 				if (verdict == V_CLEAR && clearStreak >= GUARD_RELEASE_FRAMES) return G_EASING;
-				if (verdict == V_OBSTRUCTED && zoomAtMax && obstructedStreak >= GUARD_CONFIRM_FRAMES)
+				if (verdict == V_OBSTRUCTED && zoomAtMax && pitchAllowed
+					&& obstructedStreak >= GUARD_CONFIRM_FRAMES)
 					return G_PITCHING;
 				return G_PULLING;
 			case G_PITCHING:
@@ -484,38 +488,82 @@ public class FirstPersonMathTest
 	static void testOrbitGuardLadder()
 	{
 		// CLEAR holds until the obstructed streak confirms.
-		ok(nextGuardPhase(G_CLEAR, V_OBSTRUCTED, GUARD_CONFIRM_FRAMES - 1, 0, false, false) == G_CLEAR,
+		ok(nextGuardPhase(G_CLEAR, V_OBSTRUCTED, GUARD_CONFIRM_FRAMES - 1, 0, false, false, true) == G_CLEAR,
 			"guard: below confirm stays CLEAR", "");
-		ok(nextGuardPhase(G_CLEAR, V_OBSTRUCTED, GUARD_CONFIRM_FRAMES, 0, false, false) == G_PULLING,
+		ok(nextGuardPhase(G_CLEAR, V_OBSTRUCTED, GUARD_CONFIRM_FRAMES, 0, false, false, true) == G_PULLING,
 			"guard: confirm streak enters PULLING", "");
-		// PULLING escalates only at max zoom, and only re-confirmed.
-		ok(nextGuardPhase(G_PULLING, V_OBSTRUCTED, GUARD_CONFIRM_FRAMES, 0, false, false) == G_PULLING,
+		// PULLING escalates only at max zoom, re-confirmed, AND allowed.
+		ok(nextGuardPhase(G_PULLING, V_OBSTRUCTED, GUARD_CONFIRM_FRAMES, 0, false, false, true) == G_PULLING,
 			"guard: PULLING holds while zoom has headroom", "");
-		ok(nextGuardPhase(G_PULLING, V_OBSTRUCTED, GUARD_CONFIRM_FRAMES, 0, true, false) == G_PITCHING,
-			"guard: PULLING escalates to PITCHING at max zoom", "");
-		ok(nextGuardPhase(G_PULLING, V_CLEAR, 0, GUARD_RELEASE_FRAMES, false, false) == G_EASING,
+		ok(nextGuardPhase(G_PULLING, V_OBSTRUCTED, GUARD_CONFIRM_FRAMES, 0, true, false, true) == G_PITCHING,
+			"guard: PULLING escalates to PITCHING at max zoom (assist on)", "");
+		ok(nextGuardPhase(G_PULLING, V_OBSTRUCTED, GUARD_CONFIRM_FRAMES, 0, true, false, false) == G_PULLING,
+			"guard: pitch assist OFF never escalates past PULLING", "");
+		ok(nextGuardPhase(G_PULLING, V_CLEAR, 0, GUARD_RELEASE_FRAMES, false, false, true) == G_EASING,
 			"guard: PULLING releases to EASING when clear", "");
 		// PITCHING releases only on a sustained clear.
-		ok(nextGuardPhase(G_PITCHING, V_OBSTRUCTED, 99, 0, true, false) == G_PITCHING,
+		ok(nextGuardPhase(G_PITCHING, V_OBSTRUCTED, 99, 0, true, false, true) == G_PITCHING,
 			"guard: PITCHING holds while obstructed", "");
-		ok(nextGuardPhase(G_PITCHING, V_CLEAR, 0, GUARD_RELEASE_FRAMES, true, false) == G_EASING,
+		ok(nextGuardPhase(G_PITCHING, V_CLEAR, 0, GUARD_RELEASE_FRAMES, true, false, true) == G_EASING,
 			"guard: PITCHING releases to EASING", "");
 		// EASING completes, or re-enters PULLING on re-obstruction.
-		ok(nextGuardPhase(G_EASING, V_CLEAR, 0, 99, false, true) == G_CLEAR,
+		ok(nextGuardPhase(G_EASING, V_CLEAR, 0, 99, false, true, true) == G_CLEAR,
 			"guard: EASING completes to CLEAR", "");
-		ok(nextGuardPhase(G_EASING, V_CLEAR, 0, 99, false, false) == G_EASING,
+		ok(nextGuardPhase(G_EASING, V_CLEAR, 0, 99, false, false, true) == G_EASING,
 			"guard: EASING holds until eased out", "");
-		ok(nextGuardPhase(G_EASING, V_OBSTRUCTED, GUARD_CONFIRM_FRAMES, 0, false, false) == G_PULLING,
+		ok(nextGuardPhase(G_EASING, V_OBSTRUCTED, GUARD_CONFIRM_FRAMES, 0, false, false, true) == G_PULLING,
 			"guard: EASING re-enters PULLING on re-obstruction", "");
 		// NO_VERDICT freezes every phase (grill finding #7).
 		for (int p = G_CLEAR; p <= G_EASING; p++)
 		{
-			ok(nextGuardPhase(p, V_NO_VERDICT, 99, 99, true, true) == p,
+			ok(nextGuardPhase(p, V_NO_VERDICT, 99, 99, true, true, true) == p,
 				"guard: NO_VERDICT freezes phase " + p, "moved");
 		}
 		// Oscillation resistance: one clear frame inside PULLING does not release.
-		ok(nextGuardPhase(G_PULLING, V_CLEAR, 0, 1, false, false) == G_PULLING,
+		ok(nextGuardPhase(G_PULLING, V_CLEAR, 0, 1, false, false, true) == G_PULLING,
 			"guard: single clear frame does not release", "");
+		// Retamed windows are actually slower (regression lock on the
+		// sixth-session fix: 8/30 cycled visibly).
+		ok(GUARD_CONFIRM_FRAMES >= 30 && GUARD_RELEASE_FRAMES >= 90,
+			"guard: windows keep the sixth-session taming", "windows shrank");
+	}
+
+	// === Mirrors FirstPersonOverlay own-hitsplat fade (Phase 1c) ===
+	static double hitsplatAlpha(long ageMs, long lifeMs)
+	{
+		if (ageMs < 0 || ageMs >= lifeMs) return 0;
+		double t = ageMs / (double) lifeMs;
+		return t <= 0.55 ? 1.0 : (1.0 - t) / 0.45;
+	}
+
+	static int hitsplatRise(long ageMs, long lifeMs, int risePx)
+	{
+		if (ageMs < 0 || ageMs >= lifeMs) return risePx;
+		return (int) Math.round(risePx * (ageMs / (double) lifeMs));
+	}
+
+	static void testOwnHitsplatFade()
+	{
+		ok(hitsplatAlpha(0, 1100) == 1.0, "hitsplat: opaque at birth", "got " + hitsplatAlpha(0, 1100));
+		ok(hitsplatAlpha(550, 1100) == 1.0, "hitsplat: still opaque at 50% life", "got " + hitsplatAlpha(550, 1100));
+		double late = hitsplatAlpha(990, 1100); // t=0.9 -> (1-0.9)/0.45 ≈ 0.222
+		ok(Math.abs(late - 0.2222) < 0.01, "hitsplat: fading late in life", "got " + late);
+		ok(hitsplatAlpha(1100, 1100) == 0, "hitsplat: gone at end of life", "");
+		ok(hitsplatAlpha(-5, 1100) == 0, "hitsplat: future timestamps draw nothing", "");
+		// Alpha never negative, monotonically non-increasing over life.
+		double prev = 2;
+		boolean monotone = true;
+		for (long a = 0; a < 1100; a += 25)
+		{
+			double v = hitsplatAlpha(a, 1100);
+			if (v < 0 || v > prev) { monotone = false; break; }
+			prev = v;
+		}
+		ok(monotone, "hitsplat: alpha monotonically fades, never negative", "");
+		// Rise: starts at 0, ends at full.
+		ok(hitsplatRise(0, 1100, 26) == 0, "hitsplat: no rise at birth", "");
+		ok(hitsplatRise(550, 1100, 26) == 13, "hitsplat: half-risen mid-life", "got " + hitsplatRise(550, 1100, 26));
+		ok(hitsplatRise(1100, 1100, 26) == 26, "hitsplat: full rise at end", "");
 	}
 
 	public static void main(String[] args)
@@ -543,6 +591,7 @@ public class FirstPersonMathTest
 		testCameraStateMachine();
 		testAutoCameraWriter();
 		testOrbitGuardLadder();
+		testOwnHitsplatFade();
 		summary();
 	}
 

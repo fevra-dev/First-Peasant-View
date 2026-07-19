@@ -48,12 +48,25 @@ class OrbitGuard
 {
 	static final int PHASE_CLEAR = 0, PHASE_PULLING = 1, PHASE_PITCHING = 2, PHASE_EASING = 3;
 	static final int V_CLEAR = 0, V_OBSTRUCTED = 1, V_NO_VERDICT = 2;
-	static final int CONFIRM_FRAMES = 8;
-	static final int RELEASE_FRAMES = 30;
+	// Retamed after the sixth in-client session: the shipped 8/30
+	// windows let the guard cycle obstruct->pull->pitch->clear->repeat
+	// on a several-second period, which read as the camera breathing
+	// and fighting the player. Slower to act, much slower to give the
+	// correction back.
+	static final int CONFIRM_FRAMES = 30;   // ~0.6s at 50fps
+	static final int RELEASE_FRAMES = 90;   // ~1.8s clear before easing
+
+	// Intervention budget (sixth-session fix): at most this many ladder
+	// activations (CLEAR -> PULLING) per rolling window; exhausted =>
+	// the guard holds off entirely until the window slides. A guard
+	// that can't stop cycling must stop guarding.
+	static final int BUDGET = 4;
+	static final long BUDGET_WINDOW_MS = 60000;
 
 	// Pull-in step per confirmed-obstructed frame while PULLING, in
-	// zoom-scalar units, applied via the plugin's zoom path.
-	static final int ZOOM_STEP = 40;
+	// zoom-scalar units, applied via the plugin's zoom path. 40 -> 10:
+	// the pull should read as a slow lean-in, not a lurch.
+	static final int ZOOM_STEP = 10;
 	// Measured plateau edge (2026-07-12 logs): the engine stops
 	// honoring the scalar around here; pulling past it changes nothing.
 	static final int ZOOM_MAX = 1207;
@@ -70,15 +83,24 @@ class OrbitGuard
 	private int zoomBoost; // extra closeness the guard has applied
 	private int lastVerdict = V_NO_VERDICT; // for the debug overlay
 
+	// Intervention budget state: timestamps of recent ladder activations.
+	private final long[] recentActivations = new long[BUDGET];
+	private int recentActivationCount;
+
 	@Inject
 	OrbitGuard(Client client)
 	{
 		this.client = client;
 	}
 
-	/** Pure. Mirrored in FirstPersonMathTest.nextGuardPhase(). */
+	/**
+	 * Pure. Mirrored in FirstPersonMathTest.nextGuardPhase().
+	 * pitchAllowed gates the PULLING -> PITCHING escalation (config
+	 * "Indoor pitch assist", OFF by default after the sixth session —
+	 * automatic pitch movement fought the player more than it helped).
+	 */
 	static int nextGuardPhase(int phase, int verdict, int obstructedStreak,
-		int clearStreak, boolean zoomAtMax, boolean easedOut)
+		int clearStreak, boolean zoomAtMax, boolean easedOut, boolean pitchAllowed)
 	{
 		if (verdict == V_NO_VERDICT)
 		{
@@ -94,7 +116,8 @@ class OrbitGuard
 				{
 					return PHASE_EASING;
 				}
-				if (verdict == V_OBSTRUCTED && zoomAtMax && obstructedStreak >= CONFIRM_FRAMES)
+				if (verdict == V_OBSTRUCTED && zoomAtMax && pitchAllowed
+					&& obstructedStreak >= CONFIRM_FRAMES)
 				{
 					return PHASE_PITCHING;
 				}
@@ -176,10 +199,11 @@ class OrbitGuard
 
 	/**
 	 * One ORBIT frame. The caller wraps this fail-open. Client thread
-	 * only.
+	 * only. pitchAllowed comes from config.indoorPitchAssist().
 	 */
-	void frame(FirstPersonPlugin plugin, AutoCameraWriter writer)
+	void frame(FirstPersonPlugin plugin, AutoCameraWriter writer, boolean pitchAllowed)
 	{
+		long nowMs = System.currentTimeMillis();
 		int verdict = computeVerdict();
 		lastVerdict = verdict;
 
@@ -201,7 +225,19 @@ class OrbitGuard
 		boolean easedOut = zoomBoost == 0;
 
 		int prev = phase;
-		phase = nextGuardPhase(phase, verdict, obstructedStreak, clearStreak, zoomAtMax, easedOut);
+		phase = nextGuardPhase(phase, verdict, obstructedStreak, clearStreak, zoomAtMax, easedOut, pitchAllowed);
+		if (prev == PHASE_CLEAR && phase == PHASE_PULLING)
+		{
+			// Ladder activation: charge the budget; exhausted => don't
+			// activate at all (a guard that can't stop cycling must
+			// stop guarding).
+			if (!budgetAllows(nowMs))
+			{
+				phase = PHASE_CLEAR;
+				return;
+			}
+			noteActivation(nowMs);
+		}
 		if (phase != prev)
 		{
 			log.info("[FPV] orbit guard {} -> {} (verdict {}, streaks {}/{}, boost {})",
@@ -231,6 +267,37 @@ class OrbitGuard
 			default:
 				break;
 		}
+	}
+
+	private boolean budgetAllows(long nowMs)
+	{
+		int inWindow = 0;
+		for (int i = 0; i < recentActivationCount; i++)
+		{
+			if (nowMs - recentActivations[i] <= BUDGET_WINDOW_MS)
+			{
+				inWindow++;
+			}
+		}
+		return inWindow < BUDGET;
+	}
+
+	private void noteActivation(long nowMs)
+	{
+		if (recentActivationCount < BUDGET)
+		{
+			recentActivations[recentActivationCount++] = nowMs;
+			return;
+		}
+		int oldest = 0;
+		for (int i = 1; i < BUDGET; i++)
+		{
+			if (recentActivations[i] < recentActivations[oldest])
+			{
+				oldest = i;
+			}
+		}
+		recentActivations[oldest] = nowMs;
 	}
 
 	private int computeVerdict()

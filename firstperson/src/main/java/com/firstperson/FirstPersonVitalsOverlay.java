@@ -139,9 +139,13 @@ class FirstPersonVitalsOverlay extends Overlay
 		int hp = client.getBoostedSkillLevel(Skill.HITPOINTS);
 		int hpMax = client.getRealSkillLevel(Skill.HITPOINTS);
 		boolean hpLow = hpMax > 0 && hp * 4 <= hpMax; // <= 25%
+		// Hit flash (sixth-session request): the bar blinks red briefly
+		// when damage lands, pairing with the bottom-center hitsplat so
+		// a hit registers even if the number is missed.
+		boolean hitFlash = System.currentTimeMillis() - plugin.getLastOwnHitMs() < 350;
 		drawBar(graphics, fm, innerX, cursorY, innerWidth,
 			hpMax > 0 ? Math.min(1.0, hp / (double) hpMax) : 0,
-			hpLow ? Palette.SIGNAL_RED : Palette.LEAF_GREEN, hp + "/" + hpMax);
+			(hpLow || hitFlash) ? Palette.SIGNAL_RED : Palette.LEAF_GREEN, hp + "/" + hpMax);
 		cursorY += BAR_ROW_HEIGHT + LINE_GAP;
 
 		int prayer = client.getBoostedSkillLevel(Skill.PRAYER);

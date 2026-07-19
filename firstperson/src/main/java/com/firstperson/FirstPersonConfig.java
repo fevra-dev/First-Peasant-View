@@ -35,11 +35,11 @@ public interface FirstPersonConfig extends Config
 		return true;
 	}
 
-	@Range(min = 896, max = 2800)
+	@Range(min = 512, max = 2800)
 	@ConfigItem(
 		keyName = "zoomCloseness",
 		name = "Closeness",
-		description = "How far in the orbit camera zooms. Default 1034: the operator-preferred value, sitting at the measured plateau knee — the engine stops honoring higher values around ~1200 (2026-07-12 measurements), so bigger numbers change nothing. Applies live; the camera-distance debug readout shows the effect"
+		description = "How far in the orbit camera zooms. 512 is the vanilla default distance, 1034 the measured plateau knee — the engine stops honoring values past ~1200, so bigger numbers change nothing. Applies live; the camera-distance debug readout shows the effect. (Floor lowered to 512 after the sixth session: the old 896 minimum read as 'always zoomed in too far')"
 	)
 	default int zoomCloseness()
 	{
@@ -119,11 +119,13 @@ public interface FirstPersonConfig extends Config
 	@ConfigItem(
 		keyName = "lookMode",
 		name = "Look mode",
-		description = "Hold: steer only while the look key is held. Toggle: tap the look key to enter look mode, tap again to leave — no held key needed"
+		description = "Toggle (default): tap the look key to enter look mode, tap again to leave — steer with the cursor and click normally, the core first-person feel. Hold: steer only while the key is held"
 	)
 	default LookMode lookMode()
 	{
-		return LookMode.HOLD;
+		// TOGGLE promoted to default after the sixth in-client session:
+		// "moving the mouse around and clicking felt the most natural."
+		return LookMode.TOGGLE;
 	}
 
 	@Range(min = 1, max = 10)
@@ -270,9 +272,29 @@ public interface FirstPersonConfig extends Config
 	@ConfigItem(
 		keyName = "orbitGuard",
 		name = "Orbit camera collision",
-		description = "In orbit view, when a wall sits between the camera and you, pulls the zoom in; if it is still blocked at maximum zoom (small rooms), gently raises the pitch until the view clears, then eases back"
+		description = "In orbit view, when a wall sits between the camera and you for a while, slowly pulls the zoom in, then eases back — with a strict budget so it can never cycle against you. Pull-in only; see 'Indoor pitch assist' for the escalation"
 	)
 	default boolean orbitGuard()
+	{
+		return true;
+	}
+
+	@ConfigItem(
+		keyName = "indoorPitchAssist",
+		name = "Indoor pitch assist",
+		description = "When the collision pull-in bottoms out and the view is still blocked (small rooms), gently raises the camera pitch until it clears. OFF by default — the sixth session found automatic pitch movement fights the player more than it helps. Turn on if you want the full indoor auto-correction"
+	)
+	default boolean indoorPitchAssist()
+	{
+		return false;
+	}
+
+	@ConfigItem(
+		keyName = "showOwnHitsplats",
+		name = "Show own hitsplats",
+		description = "Damage you take rises and fades at the bottom-center of the viewport, and the vitals card's HP bar flashes — replaces the overhead hitsplats you can't see with your own model hidden or the camera zoomed past them"
+	)
+	default boolean showOwnHitsplats()
 	{
 		return true;
 	}
