@@ -41,6 +41,14 @@ class FirstPersonMouseHandler extends MouseAdapter
 		{
 			return e;
 		}
+		// Minimap clicks are never a scene click: they don't depend on
+		// the 3D projection (no misclick risk mid-settle) and in EYE
+		// they pass through so minimap walking can keep the eye view
+		// (eighth-session request).
+		if (plugin.isPointOverMinimap(e.getX(), e.getY()))
+		{
+			return e;
+		}
 		if (plugin.isEyeStateForInput() && config.autoDropOnClick())
 		{
 			plugin.requestClickDrop();

@@ -335,10 +335,17 @@ public class FirstPersonPlugin extends Plugin
 
 		if (zoomMeasureCountdown > 0 && --zoomMeasureCountdown == 0)
 		{
-			logCamToEye("closeness " + config.zoomCloseness());
+			logCamToEye(stateMachine.getState() == CameraStateMachine.CamState.EYE
+				? "EYE eyeZoom " + config.eyeZoom()
+				: "closeness " + config.zoomCloseness());
 		}
 
 		stateMachine.tryRestore(); // no-op unless a restore is pending
+
+		// Per-frame widget-bounds cache for the AWT-side mouse handler
+		// (widget lookups are client-thread-only; the handler reads the
+		// cached rectangle — at worst one frame stale).
+		cachedMinimapBounds = findMinimapBounds();
 
 		// Consume AWT-side requests on the client thread.
 		if (pendingEyeToggle)
@@ -617,6 +624,13 @@ public class FirstPersonPlugin extends Plugin
 		indoorEngaged = false;
 		underRoofStreak = 0;
 		outdoorStreak = 0;
+		// Eye-view zoom calibration (eighth-session discovery): the
+		// mode-1 orbit radius follows the zoom scalar, so the focal
+		// -point cancellation only lands the camera at the eye at a
+		// matching zoom. Drive it to the configured value and schedule
+		// a cam-to-eye measurement for the calibration log.
+		applyLiveZoom(config.eyeZoom());
+		zoomMeasureCountdown = 90;
 	}
 
 	/** Every EYE -> ORBIT path funnels here, whatever the trigger. */
@@ -639,10 +653,51 @@ public class FirstPersonPlugin extends Plugin
 		overrideGraceFrames = OVERRIDE_GRACE_FRAMES;
 	}
 
+	// Minimap bounds cache: client thread writes each frame, AWT reads.
+	private volatile java.awt.Rectangle cachedMinimapBounds;
+
+	/**
+	 * The minimap component id differs per layout mode; try each known
+	 * toplevel (fixed, resizable-classic, resizable-modern, osm) and
+	 * take the first visible one. Client thread only — the frame driver
+	 * caches the result for the AWT-side mouse handler.
+	 */
+	private java.awt.Rectangle findMinimapBounds()
+	{
+		int[] candidates = {
+			net.runelite.api.gameval.InterfaceID.Toplevel.MINIMAP,
+			net.runelite.api.gameval.InterfaceID.ToplevelOsrsStretch.MAP_MINIMAP,
+			net.runelite.api.gameval.InterfaceID.ToplevelPreEoc.MAP_MINIMAP,
+			net.runelite.api.gameval.InterfaceID.ToplevelOsm.MAP_MINIMAP,
+		};
+		for (int id : candidates)
+		{
+			net.runelite.api.widgets.Widget w = client.getWidget(id);
+			if (w != null && !w.isHidden())
+			{
+				return w.getBounds();
+			}
+		}
+		return null;
+	}
+
 	// === Accessors used by the mouse handler (AWT thread) ===
 	boolean isEyeStateForInput()
 	{
 		return active && stateMachine.getState() == CameraStateMachine.CamState.EYE;
+	}
+
+	/**
+	 * Minimap clicks pass through untouched in EYE (eighth-session
+	 * request): minimap walking doesn't depend on the 3D projection, so
+	 * it can't misclick — and if the engine accepts walk commands in
+	 * mode 1 (the live question), this is watch-your-character-walk
+	 * navigation without ever leaving eye view.
+	 */
+	boolean isPointOverMinimap(int x, int y)
+	{
+		java.awt.Rectangle r = cachedMinimapBounds;
+		return r != null && r.contains(x, y);
 	}
 
 	boolean isSettlingForInput()
@@ -676,7 +731,12 @@ public class FirstPersonPlugin extends Plugin
 	 */
 	private void applyLiveZoom(int zoom)
 	{
-		zoom = Math.max(512, Math.min(zoom, OrbitGuard.ZOOM_MAX));
+		// Floor 128 (vanilla full zoom-out) rather than 512: EYE state
+		// legitimately runs low zooms — the mode-1 orbit radius follows
+		// the scalar (eighth-session discovery), so eyeZoom ~250 is the
+		// calibration that lands the camera at the eye. Orbit-state
+		// callers all pass >= 512 by config range.
+		zoom = Math.max(128, Math.min(zoom, OrbitGuard.ZOOM_MAX));
 		client.setVarcIntValue(VarClientID.CAMERA_ZOOM_SMALL_MAX, zoom);
 		client.setVarcIntValue(VarClientID.CAMERA_ZOOM_BIG_MAX, zoom);
 		client.runScript(ScriptID.CAMERA_DO_ZOOM, zoom, zoom);
@@ -989,6 +1049,16 @@ public class FirstPersonPlugin extends Plugin
 				break;
 			case "relaxPitch":
 				clientThread.invoke(() -> client.setCameraPitchRelaxerEnabled(config.relaxPitch()));
+				break;
+			case "eyeZoom":
+				clientThread.invoke(() ->
+				{
+					if (stateMachine.getState() == CameraStateMachine.CamState.EYE)
+					{
+						applyLiveZoom(config.eyeZoom());
+						zoomMeasureCountdown = 90; // log the resulting cam-to-eye
+					}
+				});
 				break;
 			default:
 				break;

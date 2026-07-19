@@ -229,6 +229,17 @@ public interface FirstPersonConfig extends Config
 		return false;
 	}
 
+	@Range(min = 128, max = 896)
+	@ConfigItem(
+		keyName = "eyeZoom",
+		name = "Eye view closeness",
+		description = "Zoom scalar used while in eye view. Eighth-session discovery: the free camera's orbit radius follows the zoom, so the eye placement only lands right at a matching zoom — around 250 felt best in play (512 already too close). Applies live while in eye view; [FPV] logs the measured cam-to-eye for calibration"
+	)
+	default int eyeZoom()
+	{
+		return 250;
+	}
+
 	@ConfigItem(
 		keyName = "eyeViewKey",
 		name = "Eye view key",

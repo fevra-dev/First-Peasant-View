@@ -59,7 +59,8 @@ from 117HD's clip plane (50 units). Positive/green = no clipping risk.
 |---|---|
 | **Eye view key** | Switches between the orbit view (clickable) and the true eye-level view. In eye view the camera sits at your character's eyes — real first person — but the engine treats it as a spectator camera: **you cannot click NPCs or objects**. The crosshair becomes an open ring to say so. |
 | **Drop eye view on combat** | Combat returns you to the clickable view automatically — whether you attacked, something targeted you, or you took damage. The face-opponent turn then orients the fight. |
-| **Drop eye view on click** | A left-click on the scene in eye view switches back to orbit. That click is spent on the switch; the next one interacts normally. |
+| **Drop eye view on click** | A left-click on the scene in eye view switches back to orbit. That click is spent on the switch; the next one interacts normally. **Minimap clicks are exempt** — they pass through untouched, so if the engine accepts minimap walking in mode 1 (test live), you can navigate while staying in eye view, watching your character walk. |
+| **Eye view closeness** | The zoom scalar used in eye view (default 250). Eighth-session discovery: the free camera's orbit radius follows the zoom, so eye placement only lands right at a matching zoom — 512 already read "too close" in play, ~250 felt best. Applies live; each change logs the measured cam-to-eye for calibration. |
 | **Return to eye view after combat** | A few seconds after a combat-triggered drop ends, eye view resumes. Only combat drops auto-return — click and cutscene drops stay in orbit until you switch back. |
 | **Orbit camera collision** | In orbit view, walls between the camera and you slowly pull the zoom in, then ease back. Retamed after the sixth session (it used to cycle and fight you): slower windows, gentler steps, and a strict budget — at most 4 interventions per minute, then it stands down. Pull-in only. |
 | **Indoor pitch assist** | The escalation the old guard did automatically: when pull-in bottoms out and the view is still blocked, gently raise pitch until it clears. **Off by default** — the sixth session found automatic pitch movement fights the player. |
@@ -154,6 +155,29 @@ the log, not watching the screen.
   GPU plugin on these machines.
 - Vanilla **"Remove roofs"** (OSRS setting) is worth enabling for
   indoor sightlines.
+
+## Operator roadmap ideas (eighth session, 2026-07-19)
+
+Recorded from play, not yet designed — each gets the usual
+research → design → grill pass before code:
+
+- **Eye-view minimap navigation** as a first-class mode: watch your
+  character in eye view, click the minimap to move. Depends on the
+  live test above. The minimap's own zoom could pair with it
+  (zoomed-in minimap for tight navigation, out for travel).
+- **Minimal circular map** — a clean, Rams-reading minimap: just the
+  circle, no run/wiki/orb chrome. Likely its own Plugin Hub plugin
+  rather than a First Peasant View feature.
+- **Compass strip as a standalone plugin** — the heading tape carries
+  its own weight outside first person; a candidate spin-off.
+- **UI skin pass** — collapsible inventory/chat, translucent panels,
+  blur-on-dark text in RuneScape yellow or paper tones. A separate
+  skin project, not this plugin.
+- **Closeness field notes**: melee combat best ~1052 (1049–1072 band);
+  hilly terrain good at ~723–863; bridge/lookout views good ~863–945
+  cam-to-eye. The combat-zoom default reflects the first; terrain
+  -adaptive closeness is a possible future driver (slope-aware, like
+  the height-aware combat zoom).
 
 ## Immersion roadmap (in recommendation order)
 
