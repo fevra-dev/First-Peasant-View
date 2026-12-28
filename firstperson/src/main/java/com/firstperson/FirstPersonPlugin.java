@@ -11,6 +11,7 @@ import net.runelite.api.Player;
 import net.runelite.api.coords.LocalPoint;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.ScriptID;
+import net.runelite.api.events.BeforeRender;
 import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.events.GameTick;
 import net.runelite.api.events.HitsplatApplied;
@@ -293,6 +294,10 @@ public class FirstPersonPlugin extends Plugin
 	// defaults.
 	private boolean zoomDefaultsCaptured;
 
+	private boolean focalPointFought;
+	private int wantedEyePitch;
+	private int easedEyePitch = -1;
+
 	// Indoor overhead view (seventh-session request): under a roof, ease
 	// pitch up to an overhead room view. Roof flag is a stable binary
 	// signal (unlike the guard's LoS test), debounced on both edges so
@@ -389,11 +394,38 @@ public class FirstPersonPlugin extends Plugin
 			onDroppedFromEye(false);
 			return;
 		}
-		if (!eyeDriver.frame())
+		if (focalPointFought)
 		{
 			log.info("[FPV] competing focal-point writer detected - standing down to ORBIT");
 			stateMachine.submit(CameraStateMachine.CamEvent.CONFLICT, nowMs);
 			onDroppedFromEye(false);
+			return;
+		}
+		eyeDriver.observe(System.nanoTime());
+		easeEyePitch();
+		eyeDriver.noteTargets();
+	}
+
+	private void easeEyePitch()
+	{
+		int target = client.getCameraPitchTarget();
+		if (target != easedEyePitch)
+		{
+			wantedEyePitch = target;
+		}
+		easedEyePitch = eyeDriver.easePitch(wantedEyePitch);
+		if (easedEyePitch != target)
+		{
+			client.setCameraPitchTarget(easedEyePitch);
+		}
+	}
+
+	@Subscribe
+	public void onBeforeRender(BeforeRender event)
+	{
+		if (stateMachine.getState() == CameraStateMachine.CamState.EYE && !eyeDriver.frame())
+		{
+			focalPointFought = true;
 		}
 	}
 
@@ -620,6 +652,8 @@ public class FirstPersonPlugin extends Plugin
 	private void onEnteredEye()
 	{
 		eyeDriver.reset();
+		focalPointFought = false;
+		easedEyePitch = -1;
 		autoWriter.reset();
 		orbitGuard.reset(this, autoWriter);
 		combatDropArmed = false;

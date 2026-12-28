@@ -1,7 +1,6 @@
 package com.firstperson;
 
 import javax.inject.Inject;
-import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.Client;
 import net.runelite.api.Perspective;
 import net.runelite.api.Player;
@@ -34,7 +33,6 @@ import net.runelite.api.coords.LocalPoint;
  * from frame(); the state machine handles the stand-down. Runs only
  * on the client thread.
  */
-@Slf4j
 class EyeCameraDriver
 {
 	// Zoinkwiz's shipped calibration; recalibrate in-client against the
@@ -60,12 +58,10 @@ class EyeCameraDriver
 	private boolean hasWritten;
 	private int foughtFrames;
 
-	// The engine can hold pitch short of the target (its own limits, steep
-	// ground). Two still frames with a gap means held, not catching up.
-	private static final int PITCH_HELD_FRAMES = 2;
-	private int lastActualPitch = -1;
-	private int stillPitchFrames;
-	private int widestYawLag;
+	static final int LEAN_BACK_UNITS = 64;
+
+	private final PitchFloor pitchFloor = new PitchFloor();
+	private int notedYaw = -1;
 
 	@Inject
 	EyeCameraDriver(Client client)
@@ -110,13 +106,35 @@ class EyeCameraDriver
 	{
 		hasWritten = false;
 		foughtFrames = 0;
-		lastActualPitch = -1;
-		stillPitchFrames = 0;
-		widestYawLag = 0;
+		pitchFloor.reset();
+		notedYaw = -1;
+	}
+
+	static double orbitDistance(int pitch)
+	{
+		double index = pitch / (double) EyeOrbitTables.PITCH_SCALE;
+		return Math.hypot(ORBIT_DISTANCE_AT_PITCH_0 * sampleTable(EyeOrbitTables.xAndYAxisChangeWithPitch, index),
+			sampleTable(EyeOrbitTables.yAxisAbsoluteChange, index));
+	}
+
+	void observe(long nanos)
+	{
+		pitchFloor.observe(client.getCameraPitch(), nanos);
+	}
+
+	int easePitch(int wanted)
+	{
+		return pitchFloor.easeTowards(wanted);
+	}
+
+	void noteTargets()
+	{
+		notedYaw = client.getCameraYawTarget();
+		pitchFloor.noteTarget(client.getCameraPitchTarget());
 	}
 
 	/**
-	 * One EYE frame. Returns false when a competing focal-point writer
+	 * One EYE frame, just before it is drawn. Returns false when a competing focal-point writer
 	 * is confirmed (the plugin then submits CONFLICT to the state
 	 * machine). Client thread only.
 	 */
@@ -151,14 +169,15 @@ class EyeCameraDriver
 			client.getTopLevelWorldView().getPlane());
 		double eyeHeight = groundHeight - EYE_HEIGHT_UNITS;
 
-		int yaw = client.getCameraYawTarget();
-		int pitch = placementPitch();
-		logYawLag(yaw);
+		int yaw = notedYaw < 0 ? client.getCameraYaw() : notedYaw;
+		int pitch = pitchFloor.nextDrawnPitch();
 		double pitchIndex = pitch / (double) EyeOrbitTables.PITCH_SCALE;
 		double zRate = sampleTable(EyeOrbitTables.yAxisAbsoluteChange, pitchIndex);
 		double horizFactor = sampleTable(EyeOrbitTables.xAndYAxisChangeWithPitch, pitchIndex);
 
-		double[] focal = eyeFocalPoint(lp.getX(), eyeHeight, lp.getY(), yaw, zRate, horizFactor);
+		double facing = Math.toRadians((yaw * 360.0 / 16384.0) - 180.0);
+		double[] focal = eyeFocalPoint(lp.getX() - LEAN_BACK_UNITS * Math.sin(facing), eyeHeight,
+			lp.getY() + LEAN_BACK_UNITS * Math.cos(facing), yaw, zRate, horizFactor);
 
 		lastWrittenX = (float) focal[0];
 		lastWrittenY = (float) focal[1];
@@ -168,23 +187,5 @@ class EyeCameraDriver
 		client.setCameraFocalPointY(lastWrittenY);
 		client.setCameraFocalPointZ(lastWrittenZ);
 		return true;
-	}
-
-	private int placementPitch()
-	{
-		int actual = client.getCameraPitch();
-		stillPitchFrames = actual == lastActualPitch ? stillPitchFrames + 1 : 0;
-		lastActualPitch = actual;
-		return stillPitchFrames >= PITCH_HELD_FRAMES ? actual : client.getCameraPitchTarget();
-	}
-
-	private void logYawLag(int yawTarget)
-	{
-		int lag = Math.abs(FirstPersonPlugin.signedCircularDiff(yawTarget, client.getCameraYaw(), 16384));
-		if (lag > widestYawLag + 90)
-		{
-			widestYawLag = lag;
-			log.info("[FPV] eye view: camera trails the look target by {} degrees", Math.round(lag * 360.0 / 16384));
-		}
 	}
 }

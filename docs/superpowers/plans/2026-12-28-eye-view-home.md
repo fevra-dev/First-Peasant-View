@@ -117,12 +117,12 @@ void noteTargets();
 boolean frame();                               // from BeforeRender; false = competing writer
 ```
 
-- [ ] **Step 1:** Move the scripted client from `LookAndZoomFeelTest` into `FakeClient` (package-private; fields for varcs, zoom, targets,
+- [x] **Step 1:** Move the scripted client from `LookAndZoomFeelTest` into `FakeClient` (package-private; fields for varcs, zoom, targets,
   drawn pitch, mouse, focal point, camera mode, player, opponent). Run the checks: still 7 passing.
-- [ ] **Step 2:** Write `extract_turns.py`: read the `[TRACE]` lines of rounds 4 and 5, and write
+- [x] **Step 2:** Write `extract_turns.py`: read the `[TRACE]` lines of rounds 4 and 5, and write
   `tenthMs,drawnYaw,yawTarget,drawnPitch,pitchTarget`, taking the last number of each group as drawn and the first as target. Leave an empty
   line between the rounds. Produce `turns.csv.gz`.
-- [ ] **Step 3:** Write the failing tests in `PitchFloorTest`:
+- [x] **Step 3:** Write the failing tests in `PitchFloorTest`:
   - `placedPitchMatchesRecordedFrames`: replay the file, skipping pairs more than 150 ms apart and still frames. 99% of predictions are
     within 5 units. A replay of the rule in Python gave 3 and 4 for the two rounds, against 746 and 544 without the floor rule.
   - `yawNeedsNoPrediction`: on the same frames, drawn yaw equals the previous frame's yaw target, with 0 exceptions.
@@ -131,8 +131,8 @@ boolean frame();                               // from BeforeRender; false = com
     drawn pitch and target at the floor, or 400 when the floor is 1, and ease the wanted pitch to 1 over 250 ms. Assert at most one frame
     has a target below the floor, and that after the fifth step no step is more than 2 units larger than the one before.
   - `settlesFastWhenTheFloorIsLow`: same simulation, floor 1, starting pitch 400: at or below 50 within 250 ms.
-- [ ] **Step 4:** Run them. Expected: compile failure, no `PitchFloor`.
-- [ ] **Step 5:** Implement `PitchFloor`. The floor is only visible when the engine draws above our target, so one frame has to dip below it:
+- [x] **Step 4:** Run them. Expected: compile failure, no `PitchFloor`.
+- [x] **Step 5:** Implement `PitchFloor`. The floor is only visible when the engine draws above our target, so one frame has to dip below it:
 
 ```java
 int easeTowards(int wanted)
@@ -148,14 +148,16 @@ int easeTowards(int wanted)
   `nextDrawnPitch()` returns, in order: the drawn pitch if there is no noted target; the drawn pitch if it has not moved for two frames and
   is below the noted target (the engine's upper limit); otherwise the larger of the noted target and, when the last frame drew above its
   target, `drawn - (drawn - 1) * ticks / 80`, where `ticks` is the last frame's length over 20 ms, at most 6.
-- [ ] **Step 6:** Use it in `EyeCameraDriver`: yaw is the noted yaw target, pitch is `nextDrawnPitch()`, and the eye sits
+- [x] **Step 6:** Use it in `EyeCameraDriver`: yaw is the noted yaw target, pitch is `nextDrawnPitch()`, and the eye sits
   `LEAN_BACK_UNITS` behind along the yaw. Delete `placementPitch`, `logYawLag` and their fields. Call `frame()` from a new
   `onBeforeRender` subscriber while in EYE. `runEyeFrame` calls `observe`, writes `easePitch(...)`, then `noteTargets`, and acts on a
   competing writer reported since the last frame.
-- [ ] **Step 7:** Change `eyeStaysPutWhenTheEnginePinsThePitch` to run `observe`, `noteTargets` and `frame` each frame. It must still pass,
+- [x] **Step 7:** Change `eyeStaysPutWhenTheEnginePinsThePitch` to run `observe`, `noteTargets` and `frame` each frame. It must still pass,
   and must fail if the two-frame rule is removed. Add `orbitDistanceMatchesTheTables`: 750, 936, 1229 and 2669 (±1) at pitch 1, 400, 1024
   and 4096.
-- [ ] **Step 8:** Run the checks; all pass. Commit `fix: place the eye for the angle the engine will draw`.
+  Built with two changes. `easeTowards` returns the wanted pitch once the estimated floor rounds to level, because the formula in Step 5 never goes below 3.
+  `runEyeFrame` remembers the pitch the player asked for (`wantedEyePitch`), because easing overwrites the target; Task 4 builds on that.
+- [x] **Step 8:** Run the checks; all pass. Commit `fix: place the eye for the angle the engine will draw`.
 
 ---
 
