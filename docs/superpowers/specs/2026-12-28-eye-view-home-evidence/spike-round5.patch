@@ -1,0 +1,995 @@
+diff --git a/firstperson/src/main/java/com/firstperson/CameraStateMachine.java b/firstperson/src/main/java/com/firstperson/CameraStateMachine.java
+index 2966dea..9a174cf 100644
+--- a/firstperson/src/main/java/com/firstperson/CameraStateMachine.java
++++ b/firstperson/src/main/java/com/firstperson/CameraStateMachine.java
+@@ -45,6 +45,8 @@ class CameraStateMachine
+ 
+ 	private CamState state = CamState.OFF;
+ 	private boolean restorePending;
++	private volatile boolean dipping;
++	private boolean lentForMap;
+ 
+ 	// Governor state.
+ 	private long govCooldownUntil;
+@@ -183,6 +185,8 @@ class CameraStateMachine
+ 
+ 		CamState prev = state;
+ 		state = next;
++		dipping = false;
++		lentForMap = false;
+ 		log.info("[FPV] camera state {} -> {} ({})", prev, next, e);
+ 
+ 		if (next == CamState.EYE)
+@@ -207,7 +211,7 @@ class CameraStateMachine
+ 	 */
+ 	boolean eyeFrame(long nowMs)
+ 	{
+-		if (state != CamState.EYE)
++		if (state != CamState.EYE || dipping)
+ 		{
+ 			return true;
+ 		}
+@@ -244,6 +248,51 @@ class CameraStateMachine
+ 		return true;
+ 	}
+ 
++	/** SPIKE: lend the camera to the engine for a moment without leaving EYE. */
++	void dipOut()
++	{
++		if (state == CamState.EYE)
++		{
++			dipping = true;
++			client.setCameraMode(0);
++		}
++	}
++
++	void dipIn()
++	{
++		if (state == CamState.EYE && dipping)
++		{
++			client.setCameraMode(1);
++			dipping = false;
++		}
++	}
++
++	/** SPIKE: mode 0 for part of one draw only; every client tick still runs in mode 1. */
++	void lendForMap()
++	{
++		if (state == CamState.EYE && !dipping && !lentForMap)
++		{
++			lentForMap = true;
++			client.setCameraMode(0);
++		}
++	}
++
++	boolean takeBackFromMap()
++	{
++		if (state != CamState.EYE || !lentForMap)
++		{
++			return false;
++		}
++		client.setCameraMode(1);
++		lentForMap = false;
++		return true;
++	}
++
++	boolean isDipping()
++	{
++		return dipping;
++	}
++
+ 	/** Number of engine resets currently tracked (debug overlay). */
+ 	int getRecentResetCount()
+ 	{
+diff --git a/firstperson/src/main/java/com/firstperson/EyeCameraDriver.java b/firstperson/src/main/java/com/firstperson/EyeCameraDriver.java
+index 9b0f2f6..b98b644 100644
+--- a/firstperson/src/main/java/com/firstperson/EyeCameraDriver.java
++++ b/firstperson/src/main/java/com/firstperson/EyeCameraDriver.java
+@@ -52,6 +52,44 @@ class EyeCameraDriver
+ 	static final float CONFLICT_EPSILON = 5.0f;
+ 	static final int CONFLICT_CONFIRM_FRAMES = 5;
+ 
++	// SPIKE: the draw lands on the target set at the end of the previous
++	// frame, except that the engine lowers its own pitch floor by only 1/80
++	// of the remainder per 20 ms client tick.
++	private int notedYaw = -1;
++	private int notedPitch = -1;
++	private int pitchFloor = -1;
++	private long notedNanos;
++	private double ticksPerFrame = 1;
++	volatile int leanBackGoal = 64;
++	private double leanBack = 64;
++
++	void noteFrameEnd()
++	{
++		int drawn = client.getCameraPitch();
++		pitchFloor = notedPitch >= 0 && drawn > Math.max(1, notedPitch) ? drawn : -1;
++		notedYaw = client.getCameraYawTarget();
++		notedPitch = client.getCameraPitchTarget();
++		long now = System.nanoTime();
++		if (notedNanos != 0)
++		{
++			ticksPerFrame = Math.min(6, (now - notedNanos) / 20_000_000.0);
++		}
++		notedNanos = now;
++	}
++
++	private int nextPitch()
++	{
++		if (notedPitch < 0)
++		{
++			return client.getCameraPitch();
++		}
++		int fallen = pitchFloor < 0 ? 1 : (int) Math.round(pitchFloor - (pitchFloor - 1) * ticksPerFrame / 80);
++		return Math.max(1, Math.max(notedPitch, fallen));
++	}
++
++	int placedYaw;
++	int placedPitch;
++
+ 	private final Client client;
+ 
+ 	private float lastWrittenX;
+@@ -60,12 +98,95 @@ class EyeCameraDriver
+ 	private boolean hasWritten;
+ 	private int foughtFrames;
+ 
+-	// The engine can hold pitch short of the target (its own limits, steep
+-	// ground). Two still frames with a gap means held, not catching up.
+-	private static final int PITCH_HELD_FRAMES = 2;
+-	private int lastActualPitch = -1;
+-	private int stillPitchFrames;
+-	private int widestYawLag;
++	// SPIKE: glide from wherever the engine's focal point was, relative to
++	// the player, out to the eye placement.
++	static final double GLIDE_IN_MS = 250.0;
++	static final double GLIDE_OUT_MS = 150.0;
++	private boolean gliding;
++	private boolean outward;
++	private boolean arrivedInOrbit;
++	private long glideStartNanos;
++	private double[] glideFrom;
++
++	void beginGlide()
++	{
++		Player local = client.getLocalPlayer();
++		if (local == null)
++		{
++			gliding = false;
++			return;
++		}
++		LocalPoint lp = local.getLocalLocation();
++		glideFrom = new double[] {
++			client.getCameraFocalPointX() - lp.getX(),
++			client.getCameraFocalPointY() - groundHeight(lp),
++			client.getCameraFocalPointZ() - lp.getY()
++		};
++		glideStartNanos = System.nanoTime();
++		gliding = true;
++		outward = false;
++		arrivedInOrbit = false;
++		log.info("[SPIKE] glide start, focal offset from player {}", java.util.Arrays.toString(glideFrom));
++	}
++
++	void beginGlideOut()
++	{
++		glideFrom = new double[] {0, glideFrom == null ? -85 : glideFrom[1], 0};
++		glideStartNanos = System.nanoTime();
++		gliding = true;
++		outward = true;
++		arrivedInOrbit = false;
++	}
++
++	boolean isGlidingOut()
++	{
++		return outward;
++	}
++
++	boolean hasArrivedInOrbit()
++	{
++		return arrivedInOrbit;
++	}
++
++	static double orbitDistance(int pitch)
++	{
++		double index = pitch / (double) EyeOrbitTables.PITCH_SCALE;
++		return Math.hypot(ORBIT_DISTANCE_AT_PITCH_0 * sampleTable(EyeOrbitTables.xAndYAxisChangeWithPitch, index),
++			sampleTable(EyeOrbitTables.yAxisAbsoluteChange, index));
++	}
++
++	double focusHeight()
++	{
++		return glideFrom == null ? 85 : -glideFrom[1];
++	}
++
++	/** 0 at the orbit camera, 1 in the eyes. */
++	double glideProgress()
++	{
++		if (!gliding)
++		{
++			return outward ? 0.0 : 1.0;
++		}
++		double t = (System.nanoTime() - glideStartNanos) / 1_000_000.0 / (outward ? GLIDE_OUT_MS : GLIDE_IN_MS);
++		if (t >= 1.0)
++		{
++			gliding = false;
++			arrivedInOrbit = outward;
++			return outward ? 0.0 : 1.0;
++		}
++		double eased = t * t * (3 - 2 * t);
++		return outward ? 1 - eased : eased;
++	}
++
++	void forgetLastWrite()
++	{
++		hasWritten = false;
++	}
++
++	private int groundHeight(LocalPoint lp)
++	{
++		return Perspective.getTileHeight(client, lp, client.getTopLevelWorldView().getPlane());
++	}
+ 
+ 	@Inject
+ 	EyeCameraDriver(Client client)
+@@ -110,9 +231,12 @@ class EyeCameraDriver
+ 	{
+ 		hasWritten = false;
+ 		foughtFrames = 0;
+-		lastActualPitch = -1;
+-		stillPitchFrames = 0;
+-		widestYawLag = 0;
++		outward = false;
++		arrivedInOrbit = false;
++		notedYaw = -1;
++		notedPitch = -1;
++		pitchFloor = -1;
++		notedNanos = 0;
+ 	}
+ 
+ 	/**
+@@ -147,18 +271,31 @@ class EyeCameraDriver
+ 		}
+ 
+ 		LocalPoint lp = local.getLocalLocation();
+-		int groundHeight = Perspective.getTileHeight(client, lp,
+-			client.getTopLevelWorldView().getPlane());
++		int groundHeight = groundHeight(lp);
+ 		double eyeHeight = groundHeight - EYE_HEIGHT_UNITS;
+ 
+-		int yaw = client.getCameraYawTarget();
+-		int pitch = placementPitch();
+-		logYawLag(yaw);
++		int yaw = notedYaw < 0 ? client.getCameraYaw() : notedYaw;
++		int pitch = nextPitch();
++		placedYaw = yaw;
++		placedPitch = pitch;
+ 		double pitchIndex = pitch / (double) EyeOrbitTables.PITCH_SCALE;
+ 		double zRate = sampleTable(EyeOrbitTables.yAxisAbsoluteChange, pitchIndex);
+ 		double horizFactor = sampleTable(EyeOrbitTables.xAndYAxisChangeWithPitch, pitchIndex);
+ 
+-		double[] focal = eyeFocalPoint(lp.getX(), eyeHeight, lp.getY(), yaw, zRate, horizFactor);
++		leanBack += (leanBackGoal - leanBack) * 0.15;
++		double facing = Math.toRadians((yaw * 360.0 / 16384.0) - 180.0);
++		double[] focal = eyeFocalPoint(lp.getX() - leanBack * Math.sin(facing), eyeHeight,
++			lp.getY() + leanBack * Math.cos(facing), yaw, zRate, horizFactor);
++
++		double glide = glideProgress();
++		if (glide < 1.0)
++		{
++			double[] from = {lp.getX() + glideFrom[0], groundHeight + glideFrom[1], lp.getY() + glideFrom[2]};
++			for (int i = 0; i < 3; i++)
++			{
++				focal[i] = from[i] + (focal[i] - from[i]) * glide;
++			}
++		}
+ 
+ 		lastWrittenX = (float) focal[0];
+ 		lastWrittenY = (float) focal[1];
+@@ -169,22 +306,4 @@ class EyeCameraDriver
+ 		client.setCameraFocalPointZ(lastWrittenZ);
+ 		return true;
+ 	}
+-
+-	private int placementPitch()
+-	{
+-		int actual = client.getCameraPitch();
+-		stillPitchFrames = actual == lastActualPitch ? stillPitchFrames + 1 : 0;
+-		lastActualPitch = actual;
+-		return stillPitchFrames >= PITCH_HELD_FRAMES ? actual : client.getCameraPitchTarget();
+-	}
+-
+-	private void logYawLag(int yawTarget)
+-	{
+-		int lag = Math.abs(FirstPersonPlugin.signedCircularDiff(yawTarget, client.getCameraYaw(), 16384));
+-		if (lag > widestYawLag + 90)
+-		{
+-			widestYawLag = lag;
+-			log.info("[FPV] eye view: camera trails the look target by {} degrees", Math.round(lag * 360.0 / 16384));
+-		}
+-	}
+ }
+diff --git a/firstperson/src/main/java/com/firstperson/FirstPersonLookHandler.java b/firstperson/src/main/java/com/firstperson/FirstPersonLookHandler.java
+index 7c66998..2db80dd 100644
+--- a/firstperson/src/main/java/com/firstperson/FirstPersonLookHandler.java
++++ b/firstperson/src/main/java/com/firstperson/FirstPersonLookHandler.java
+@@ -249,7 +249,7 @@ class FirstPersonLookHandler implements Runnable, KeyListener
+ 		pitchRemainder = wanted - whole;
+ 		if (whole != 0)
+ 		{
+-			int highestLook = config.relaxPitch() ? 0 : UNRELAXED_MIN_PITCH;
++			int highestLook = config.relaxPitch() || plugin.isEyeStateForInput() ? 0 : 400;
+ 			client.setCameraPitchTarget(clamp(client.getCameraPitchTarget() + whole, highestLook, MAX_PITCH_TARGET));
+ 		}
+ 	}
+diff --git a/firstperson/src/main/java/com/firstperson/FirstPersonMouseHandler.java b/firstperson/src/main/java/com/firstperson/FirstPersonMouseHandler.java
+index 8dfeba4..3cacdbb 100644
+--- a/firstperson/src/main/java/com/firstperson/FirstPersonMouseHandler.java
++++ b/firstperson/src/main/java/com/firstperson/FirstPersonMouseHandler.java
+@@ -37,16 +37,27 @@ class FirstPersonMouseHandler extends MouseAdapter
+ 	@Override
+ 	public MouseEvent mousePressed(MouseEvent e)
+ 	{
++		if (plugin.isNpcOptionLeakedForInput())
++		{
++			e.consume();
++			return e;
++		}
+ 		if (e.getButton() != MouseEvent.BUTTON1)
+ 		{
+ 			return e;
+ 		}
++		if (plugin.isDippingForInput())
++		{
++			e.consume();
++			return e;
++		}
+ 		// Minimap clicks are never a scene click: they don't depend on
+ 		// the 3D projection (no misclick risk mid-settle) and in EYE
+ 		// they pass through so minimap walking can keep the eye view
+ 		// (eighth-session request).
+ 		if (plugin.isPointOverMinimap(e.getX(), e.getY()))
+ 		{
++			plugin.noteMapClick(e.getX(), e.getY());
+ 			return e;
+ 		}
+ 		if (plugin.isEyeStateForInput() && config.autoDropOnClick())
+diff --git a/firstperson/src/main/java/com/firstperson/FirstPersonPlugin.java b/firstperson/src/main/java/com/firstperson/FirstPersonPlugin.java
+index 23ff052..97f042b 100644
+--- a/firstperson/src/main/java/com/firstperson/FirstPersonPlugin.java
++++ b/firstperson/src/main/java/com/firstperson/FirstPersonPlugin.java
+@@ -11,6 +11,8 @@ import net.runelite.api.Player;
+ import net.runelite.api.coords.LocalPoint;
+ import net.runelite.api.coords.WorldPoint;
+ import net.runelite.api.ScriptID;
++import net.runelite.api.events.BeforeRender;
++import net.runelite.api.events.ClientTick;
+ import net.runelite.api.events.GameStateChanged;
+ import net.runelite.api.events.GameTick;
+ import net.runelite.api.events.HitsplatApplied;
+@@ -344,6 +346,13 @@ public class FirstPersonPlugin extends Plugin
+ 		}
+ 
+ 		stateMachine.tryRestore(); // no-op unless a restore is pending
++		logCameraPosition();
++		if (stateMachine.getState() != CameraStateMachine.CamState.EYE)
++		{
++			dip = null;
++			pendingDip = null;
++			logFirstClickable(nowMs);
++		}
+ 
+ 		// Per-frame widget-bounds cache for the AWT-side mouse handler
+ 		// (widget lookups are client-thread-only; the handler reads the
+@@ -354,6 +363,18 @@ public class FirstPersonPlugin extends Plugin
+ 		if (pendingEyeToggle)
+ 		{
+ 			pendingEyeToggle = false;
++			if (stateMachine.getState() != CameraStateMachine.CamState.EYE)
++			{
++				toggleEyeState(nowMs);
++			}
++			else if (!eyeDriver.isGlidingOut())
++			{
++				beginReach();
++			}
++		}
++		if (this.reachReleased && stateMachine.getState() == CameraStateMachine.CamState.ORBIT)
++		{
++			this.reachReleased = false;
+ 			toggleEyeState(nowMs);
+ 		}
+ 		if (pendingClickDrop)
+@@ -380,8 +401,433 @@ public class FirstPersonPlugin extends Plugin
+ 		runOverrideDetector();
+ 	};
+ 
++	// === SPIKE (throwaway, branch spike/eye-feel) ===
++	private enum Dip { SHORT }
++
++	// Fitted to five logged pairs: scale = 472 * e^(0.00271 * (zoom - 128)).
++	private static final double LOG_SCALE_PER_ZOOM = 0.00271;
++	private double orbitUnits = 1187;
++	private volatile boolean reaching;
++	private static final int LOWEST_ORBIT_PITCH = 400;
++	private volatile boolean mapFollows = true;
++	private int eyePitchMemory = 1;
++	private int glidePitchFrom;
++	private int glidePitchTo;
++	private double targetUnits = 200;
++	private int zoomAtOrbit;
++	private int zoomAtEye;
++	private volatile long reachPressedMs;
++	private volatile boolean reachReleased;
++
++	private final int[] angles = new int[6];
++	private int quietFrames;
++	private int lastYawTarget;
++	private int lastPitchTarget;
++	private final java.util.Set<String> eyeOptionsSeen = new java.util.HashSet<>();
++	private volatile java.awt.Point mapClick;
++	private int mapClickTicks;
++	private int[] mapClickTiles;
++	private WorldPoint mapClickPlayer;
++	private WorldPoint frozenCentre;
++
++	java.awt.Rectangle minimapBounds()
++	{
++		return cachedMinimapBounds;
++	}
++
++	void noteMapClick(int x, int y)
++	{
++		if (isEyeStateForInput())
++		{
++			mapClick = new java.awt.Point(x, y);
++		}
++	}
++
++	private void readMapClick()
++	{
++		java.awt.Point click = mapClick;
++		java.awt.Rectangle map = cachedMinimapBounds;
++		Player local = client.getLocalPlayer();
++		if (click == null || map == null || local == null)
++		{
++			return;
++		}
++		mapClick = null;
++		double right = (click.x - map.getCenterX()) / client.getMinimapZoom();
++		double up = (map.getCenterY() - click.y) / client.getMinimapZoom();
++		double yaw = client.getCameraYaw() * 2 * Math.PI / JAU14_FULL_CIRCLE;
++		mapClickTiles = new int[] {
++			(int) Math.round(right * Math.cos(yaw) - up * Math.sin(yaw)),
++			(int) Math.round(right * Math.sin(yaw) + up * Math.cos(yaw))
++		};
++		mapClickPlayer = local.getWorldLocation();
++		frozenCentre = mapCentre();
++		mapClickTicks = 2;
++	}
++
++	private void reportMapClick()
++	{
++		if (mapClickTicks == 0 || --mapClickTicks > 0)
++		{
++			return;
++		}
++		LocalPoint goal = client.getLocalDestinationLocation();
++		WorldPoint went = goal == null ? null : WorldPoint.fromLocal(client, goal);
++		log.info("[SPIKE] map click offset {},{}: walking to {}; from player {} would be {},{}; from frozen centre {} would be {},{}; own map {}",
++			mapClickTiles[0], mapClickTiles[1], went, mapClickPlayer,
++			mapClickPlayer.getX() + mapClickTiles[0], mapClickPlayer.getY() + mapClickTiles[1], frozenCentre,
++			frozenCentre.getX() + mapClickTiles[0], frozenCentre.getY() + mapClickTiles[1], false);
++	}
++
++	@Subscribe
++	public void onPostClientTick(net.runelite.api.events.PostClientTick event)
++	{
++		angles[2] = client.getCameraYaw();
++		angles[3] = client.getCameraPitch();
++	}
++
++	private void traceAngles()
++	{
++		int yawTarget = client.getCameraYawTarget();
++		int pitchTarget = client.getCameraPitchTarget();
++		boolean still = yawTarget == lastYawTarget && pitchTarget == lastPitchTarget
++			&& client.getCameraYaw() == yawTarget && client.getCameraPitch() == pitchTarget;
++		lastYawTarget = yawTarget;
++		lastPitchTarget = pitchTarget;
++		quietFrames = still ? quietFrames + 1 : 0;
++		if (quietFrames > 3)
++		{
++			return;
++		}
++		log.info("[TRACE] {} yaw {} {} {} {} {} {} pitch {} {} {} {} {} {} drift {} fps {}", System.nanoTime() / 100_000,
++			yawTarget, angles[0], angles[2], angles[4], eyeDriver.placedYaw, client.getCameraYaw(),
++			pitchTarget, angles[1], angles[3], angles[5], eyeDriver.placedPitch, client.getCameraPitch(),
++			Math.round(FirstPersonDebugOverlay.camToEyeUnits(client)), client.getFPS());
++	}
++
++	private volatile boolean npcOptionLeaked;
++	private boolean eyeConflict;
++	private int eyeZoomMemory = -1;
++	private double widestEyeDrift;
++	private int widestDriftPitch;
++	private int driftFrames;
++
++	private final net.runelite.client.ui.overlay.Overlay afterSceneHook = new net.runelite.client.ui.overlay.Overlay()
++	{
++		{
++			setLayer(net.runelite.client.ui.overlay.OverlayLayer.ABOVE_SCENE);
++			setPosition(net.runelite.client.ui.overlay.OverlayPosition.DYNAMIC);
++		}
++
++		@Override
++		public java.awt.Dimension render(java.awt.Graphics2D graphics)
++		{
++			if (mapFollows && isEyeStateForInput())
++			{
++				stateMachine.lendForMap();
++			}
++			return null;
++		}
++	};
++
++	private WorldPoint mapCentre()
++	{
++		net.runelite.api.CameraFocusableEntity focus = client.getCameraFocusEntity();
++		return focus == null ? null : WorldPoint.fromLocal(client, focus.getCameraFocus());
++	}
++
++	boolean isNpcOptionLeakedForInput()
++	{
++		return isEyeStateForInput() && npcOptionLeaked;
++	}
++
++	private void watchForLeakedOptions()
++	{
++		boolean leaked = false;
++		for (net.runelite.api.MenuEntry entry : client.getMenu().getMenuEntries())
++		{
++			if (entry.getNpc() == null)
++			{
++				continue;
++			}
++			if (eyeOptionsSeen.add(entry.getOption()))
++			{
++				log.info("[SPIKE] eye view offers NPC option '{}' ({})", entry.getOption(), entry.getType());
++			}
++			leaked |= entry.getType() != net.runelite.api.MenuAction.EXAMINE_NPC;
++		}
++		if (leaked && !npcOptionLeaked)
++		{
++			log.info("[SPIKE] LEAK: NPC option offered in eye view, map follows {}", mapFollows);
++		}
++		npcOptionLeaked = leaked;
++	}
++
++	private void logEyeDrift()
++	{
++		if (eyeDriver.glideProgress() < 1.0)
++		{
++			return;
++		}
++		double drift = FirstPersonDebugOverlay.camToEyeUnits(client);
++		if (drift > widestEyeDrift)
++		{
++			widestEyeDrift = drift;
++			widestDriftPitch = client.getCameraPitch();
++		}
++		if (++driftFrames == 100)
++		{
++			log.info("[SPIKE] widest eye drift {} units at pitch {}, last 100 frames, now pitch {} target {}, map centre {}",
++				Math.round(widestEyeDrift), widestDriftPitch, client.getCameraPitch(), client.getCameraPitchTarget(), mapCentre());
++			widestEyeDrift = 0;
++			driftFrames = 0;
++		}
++	}
++
++	private int eyeZoomGoal()
++	{
++		return eyeZoomMemory > 0 ? eyeZoomMemory : 128;
++	}
++
++	private int currentZoom()
++	{
++		return client.getVarcIntValue(client.isResized() ? VarClientID.CAMERA_ZOOM_BIG : VarClientID.CAMERA_ZOOM_SMALL);
++	}
++
++	private static final long SHORT_DIP_MS = 150;
++	private volatile Dip pendingDip;
++	private Dip dip;
++	private int dipFrames;
++	private int dipTicks;
++	private long dipStartMs;
++	private int cameraLogFrames;
++	private int glideZoomFrom;
++	private boolean glideZoomActive;
++	private long leftEyeMs;
++
++	private final HotkeyListener mapFollowKey = comboKey(java.awt.event.KeyEvent.VK_4, () ->
++	{
++		mapFollows = !mapFollows;
++		log.info("[SPIKE] map follows {}", mapFollows);
++	});
++
++	private final HotkeyListener leanKey = comboKey(java.awt.event.KeyEvent.VK_5, () ->
++	{
++		eyeDriver.leanBackGoal = (eyeDriver.leanBackGoal + 64) % 192;
++		log.info("[SPIKE] lean back {} units", eyeDriver.leanBackGoal);
++	});
++
++	private HotkeyListener comboKey(int keyCode, Runnable action)
++	{
++		net.runelite.client.config.Keybind bind = new net.runelite.client.config.Keybind(keyCode,
++			java.awt.event.InputEvent.CTRL_DOWN_MASK | java.awt.event.InputEvent.SHIFT_DOWN_MASK);
++		return new HotkeyListener(() -> bind)
++		{
++			@Override
++			public void hotkeyPressed()
++			{
++				action.run();
++			}
++		};
++	}
++
++	boolean isDippingForInput()
++	{
++		return active && stateMachine.isDipping();
++	}
++
++	/** Returns true while a dip owns this frame. */
++	private boolean runDip(long nowMs)
++	{
++		if (dip == null && pendingDip != null)
++		{
++			dip = pendingDip;
++			pendingDip = null;
++			dipFrames = 0;
++			dipTicks = 0;
++			dipStartMs = nowMs;
++			log.info("[SPIKE] dip {} start", dip);
++			stateMachine.dipOut();
++			return true;
++		}
++		if (dip == null)
++		{
++			return false;
++		}
++		dipFrames++;
++		boolean done = nowMs - dipStartMs >= SHORT_DIP_MS;
++		if (!done)
++		{
++			stateMachine.dipOut();
++			return true;
++		}
++		stateMachine.dipIn();
++		eyeDriver.forgetLastWrite();
++		log.info("[SPIKE] dip {} done: {} frames, {} client ticks, {} ms", dip, dipFrames, dipTicks, nowMs - dipStartMs);
++		dip = null;
++		return false;
++	}
++
++	@Subscribe
++	public void onBeforeRender(BeforeRender event)
++	{
++		if (!active || stateMachine.getState() != CameraStateMachine.CamState.EYE || stateMachine.isDipping())
++		{
++			return;
++		}
++		angles[4] = client.getCameraYaw();
++		angles[5] = client.getCameraPitch();
++		eyeConflict |= !eyeDriver.frame();
++	}
++
++	@Subscribe
++	public void onClientTick(ClientTick event)
++	{
++		angles[0] = client.getCameraYaw();
++		angles[1] = client.getCameraPitch();
++		if (stateMachine.isDipping())
++		{
++			dipTicks++;
++		}
++	}
++
++	private void logCameraPosition()
++	{
++		if (cameraLogFrames <= 0)
++		{
++			return;
++		}
++		cameraLogFrames--;
++		log.info("[SPIKE] {} mode {} cam {},{},{} scale {} fps {}", stateMachine.getState(), client.getCameraMode(),
++			client.getCameraX(), client.getCameraY(), client.getCameraZ(), client.getScale(), client.getFPS());
++	}
++
++	/** Keeps the opponent's size on screen easing evenly while the camera travels. */
++	private void glideZoomAndPitch()
++	{
++		if (!glideZoomActive)
++		{
++			return;
++		}
++		double k = eyeDriver.glideProgress();
++		double sizeAtOrbit = zoomAtOrbit * LOG_SCALE_PER_ZOOM - Math.log(targetUnits + orbitUnits);
++		double sizeAtEye = zoomAtEye * LOG_SCALE_PER_ZOOM - Math.log(targetUnits + eyeDriver.leanBackGoal);
++		double distance = targetUnits + eyeDriver.leanBackGoal * k + orbitUnits * (1 - k);
++		double size = sizeAtOrbit + (sizeAtEye - sizeAtOrbit) * k;
++		applyLiveZoom((int) Math.round((size + Math.log(distance)) / LOG_SCALE_PER_ZOOM));
++		double travelled = eyeDriver.isGlidingOut() ? 1 - k : k;
++		client.setCameraPitchTarget((int) Math.round(glidePitchFrom + (glidePitchTo - glidePitchFrom) * travelled));
++		glideZoomActive = travelled < 1.0;
++		if (!glideZoomActive)
++		{
++			allowFullZoom();
++		}
++	}
++
++	private void allowFullZoom()
++	{
++		client.setVarcIntValue(VarClientID.CAMERA_ZOOM_SMALL_MAX, 896);
++		client.setVarcIntValue(VarClientID.CAMERA_ZOOM_BIG_MAX, 896);
++	}
++
++	private int reachZoom(int pitchAtOrbit)
++	{
++		Player local = client.getLocalPlayer();
++		Actor target = local == null ? null : local.getInteracting();
++		orbitUnits = EyeCameraDriver.orbitDistance(pitchAtOrbit);
++		double height = target == null ? 240 : target.getLogicalHeight();
++		targetUnits = target == null ? 200
++			: Math.max(100, local.getLocalLocation().distanceTo(target.getLocalLocation()));
++		double sameSize = currentZoom()
++			+ Math.log((targetUnits + orbitUnits) / (targetUnits + eyeDriver.leanBackGoal)) / LOG_SCALE_PER_ZOOM;
++		double tilt = pitchAtOrbit * 2 * Math.PI / JAU14_FULL_CIRCLE;
++		double above = height - eyeDriver.focusHeight();
++		double headUp = targetUnits * Math.sin(tilt) + above * Math.cos(tilt);
++		double headDepth = orbitUnits + targetUnits * Math.cos(tilt) - above * Math.sin(tilt);
++		double largestScale = 0.8 * client.getViewportHeight() / 2 * headDepth / Math.max(1, headUp);
++		double headFits = currentZoom() + Math.log(largestScale / client.getScale()) / LOG_SCALE_PER_ZOOM;
++		int zoom = (int) Math.max(128, Math.min(896, Math.min(sameSize, headFits)));
++		log.info("[SPIKE] reach: target {} at {} units, height {}, eye zoom {} scale {}, same size needs {}, head fits up to {}, using {}",
++			target == null ? null : target.getName(), Math.round(targetUnits), height, currentZoom(), client.getScale(),
++			Math.round(sameSize), Math.round(headFits), zoom);
++		return zoom;
++	}
++
++	/** In eye view and while reaching out of it, whatever your eyes could not see stays out of the picture. */
++	boolean isBehindTheEyes(net.runelite.api.NPC npc)
++	{
++		Player local = client.getLocalPlayer();
++		if (!active || local == null || npc == local.getInteracting() || npc.getInteracting() == local
++			|| !(reaching || stateMachine.getState() == CameraStateMachine.CamState.EYE))
++		{
++			return false;
++		}
++		LocalPoint me = local.getLocalLocation();
++		LocalPoint them = npc.getLocalLocation();
++		double yaw = client.getCameraYaw() * 2 * Math.PI / JAU14_FULL_CIRCLE;
++		double ahead = -(them.getX() - me.getX()) * Math.sin(yaw) + (them.getY() - me.getY()) * Math.cos(yaw);
++		return ahead < -64;
++	}
++
++	private void beginReach()
++	{
++		if (!glideZoomActive)
++		{
++			eyeZoomMemory = Math.max(128, currentZoom());
++			eyePitchMemory = Math.max(1, client.getCameraPitchTarget());
++		}
++		glidePitchFrom = client.getCameraPitchTarget();
++		glidePitchTo = Math.max(LOWEST_ORBIT_PITCH, glidePitchFrom);
++		zoomAtEye = currentZoom();
++		zoomAtOrbit = reachZoom(glidePitchTo);
++		leftEyeMs = System.currentTimeMillis();
++		glideZoomActive = true;
++		eyeDriver.beginGlideOut();
++	}
++
++	private void logFirstClickable(long nowMs)
++	{
++		if (leftEyeMs == 0)
++		{
++			return;
++		}
++		for (net.runelite.api.MenuEntry entry : client.getMenu().getMenuEntries())
++		{
++			if (entry.getNpc() != null && entry.getType() != net.runelite.api.MenuAction.EXAMINE_NPC)
++			{
++				log.info("[SPIKE] first NPC action '{}' {} ms after leaving eye view", entry.getOption(), nowMs - leftEyeMs);
++				leftEyeMs = 0;
++				return;
++			}
++		}
++		if (nowMs - leftEyeMs > 3000)
++		{
++			log.info("[SPIKE] no NPC under the cursor within 3 s of leaving eye view");
++			leftEyeMs = 0;
++		}
++	}
++
+ 	private void runEyeFrame(long nowMs)
+ 	{
++		if (stateMachine.takeBackFromMap())
++		{
++			eyeDriver.forgetLastWrite();
++		}
++		watchForLeakedOptions();
++		readMapClick();
++		if (runDip(nowMs))
++		{
++			return;
++		}
++		logEyeDrift();
++		glideZoomAndPitch();
++		eyeDriver.noteFrameEnd();
++		traceAngles();
++		if (eyeDriver.hasArrivedInOrbit())
++		{
++			toggleEyeState(nowMs);
++			return;
++		}
+ 		if (!stateMachine.eyeFrame(nowMs))
+ 		{
+ 			// Engine reset burst: the state machine already submitted
+@@ -389,8 +835,9 @@ public class FirstPersonPlugin extends Plugin
+ 			onDroppedFromEye(false);
+ 			return;
+ 		}
+-		if (!eyeDriver.frame())
++		if (eyeConflict)
+ 		{
++			eyeConflict = false;
+ 			log.info("[FPV] competing focal-point writer detected - standing down to ORBIT");
+ 			stateMachine.submit(CameraStateMachine.CamEvent.CONFLICT, nowMs);
+ 			onDroppedFromEye(false);
+@@ -633,7 +1080,22 @@ public class FirstPersonPlugin extends Plugin
+ 		// matching zoom. Drive it to the configured value and schedule
+ 		// a cam-to-eye measurement for the calibration log.
+ 		orbitZoom = config.lockZoom() ? null : readOrbitZoom();
+-		applyLiveZoom(config.eyeZoom());
++		glideZoomFrom = Math.max(128, currentZoom());
++		zoomAtOrbit = glideZoomFrom;
++		zoomAtEye = eyeZoomGoal();
++		glidePitchFrom = client.getCameraPitchTarget();
++		glidePitchTo = eyePitchMemory;
++		orbitUnits = EyeCameraDriver.orbitDistance(client.getCameraPitch());
++		reaching = false;
++		client.setCameraPitchRelaxerEnabled(true);
++		eyeConflict = false;
++		npcOptionLeaked = false;
++		widestEyeDrift = 0;
++		driftFrames = 0;
++		glideZoomActive = true;
++		eyeDriver.beginGlide();
++		log.info("[SPIKE] last orbit frame cam {},{},{} scale {} zoom {}", client.getCameraX(), client.getCameraY(),
++			client.getCameraZ(), client.getScale(), glideZoomFrom);
+ 		zoomMeasureCountdown = 90;
+ 	}
+ 
+@@ -668,13 +1130,31 @@ public class FirstPersonPlugin extends Plugin
+ 	/** Every EYE -> ORBIT path funnels here, whatever the trigger. */
+ 	private void onDroppedFromEye(boolean combatTriggered)
+ 	{
+-		settleUntilMs = System.currentTimeMillis() + FirstPersonMouseHandler.SETTLE_MS;
++		boolean reached = eyeDriver.hasArrivedInOrbit();
++		reaching = reached && reachPressedMs != 0;
++		if (!reached)
++		{
++			settleUntilMs = System.currentTimeMillis() + FirstPersonMouseHandler.SETTLE_MS;
++			leftEyeMs = System.currentTimeMillis();
++		}
++		npcOptionLeaked = false;
++		glideZoomActive = false;
++		client.setCameraPitchTarget(Math.max(LOWEST_ORBIT_PITCH, client.getCameraPitchTarget()));
++		cameraLogFrames = 5;
+ 		combatDropArmed = combatTriggered;
+ 		combatQuietSinceMs = 0;
+ 		// Re-apply orbit zoom: EYE ignored the varcs (spec: zoom across
+ 		// states). Already on the client thread (frame driver), invoke
+ 		// runs synchronously; kept for the rare non-frame caller.
+-		clientThread.invoke(this::applyOrbitZoom);
++		if (reached)
++		{
++			applyLiveZoom(zoomAtOrbit);
++			allowFullZoom();
++		}
++		else
++		{
++			clientThread.invoke(this::applyOrbitZoom);
++		}
+ 		// The detector needs its usual grace after a mode flip.
+ 		overrideGraceFrames = OVERRIDE_GRACE_FRAMES;
+ 	}
+@@ -847,6 +1327,24 @@ public class FirstPersonPlugin extends Plugin
+ 			// AWT thread: flag only; the frame driver transitions on the
+ 			// client thread (ADR-0002 rule 5).
+ 			pendingEyeToggle = true;
++			reachReleased = false;
++			reachPressedMs = isEyeStateForInput() ? System.currentTimeMillis() : 0;
++			if (reachPressedMs != 0)
++			{
++				lookHandler.setLookHeld(true);
++			}
++		}
++
++		@Override
++		public void hotkeyReleased()
++		{
++			if (reachPressedMs != 0)
++			{
++				lookHandler.setLookHeld(false);
++			}
++			reaching = false;
++			reachReleased = reachPressedMs != 0 && System.currentTimeMillis() - reachPressedMs > 300;
++			reachPressedMs = 0;
+ 		}
+ 	};
+ 
+@@ -864,6 +1362,7 @@ public class FirstPersonPlugin extends Plugin
+ 		overlayManager.add(compassOverlay);
+ 		overlayManager.add(vitalsOverlay);
+ 		overlayManager.add(debugOverlay);
++		overlayManager.add(afterSceneHook);
+ 		active = false;
+ 		aimTile = null;
+ 	}
+@@ -877,6 +1376,7 @@ public class FirstPersonPlugin extends Plugin
+ 		overlayManager.remove(compassOverlay);
+ 		overlayManager.remove(vitalsOverlay);
+ 		overlayManager.remove(debugOverlay);
++		overlayManager.remove(afterSceneHook);
+ 		aimTile = null;
+ 	}
+ 
+@@ -896,6 +1396,8 @@ public class FirstPersonPlugin extends Plugin
+ 			// in particular must not run off-thread).
+ 			keyManager.registerKeyListener(lookKeyListener);
+ 			keyManager.registerKeyListener(eyeKeyListener);
++			keyManager.registerKeyListener(mapFollowKey);
++			keyManager.registerKeyListener(leanKey);
+ 			keyManager.registerKeyListener(lookHandler); // arrow-key look
+ 			mouseManager.registerMouseListener(mouseHandler);
+ 			drawManager.registerEveryFrameListener(lookHandler);
+@@ -941,6 +1443,8 @@ public class FirstPersonPlugin extends Plugin
+ 		{
+ 			keyManager.unregisterKeyListener(lookKeyListener);
+ 			keyManager.unregisterKeyListener(eyeKeyListener);
++			keyManager.unregisterKeyListener(mapFollowKey);
++			keyManager.unregisterKeyListener(leanKey);
+ 			keyManager.unregisterKeyListener(lookHandler);
+ 			lookHandler.clearArrows();
+ 			mouseManager.unregisterMouseListener(mouseHandler);
+@@ -1083,6 +1587,7 @@ public class FirstPersonPlugin extends Plugin
+ 			case "eyeZoom":
+ 				clientThread.invoke(() ->
+ 				{
++					eyeZoomMemory = config.eyeZoom();
+ 					if (stateMachine.getState() == CameraStateMachine.CamState.EYE)
+ 					{
+ 						applyLiveZoom(config.eyeZoom());
+@@ -1231,6 +1736,7 @@ public class FirstPersonPlugin extends Plugin
+ 	@Subscribe
+ 	public void onGameTick(GameTick event)
+ 	{
++		reportMapClick();
+ 		if (!active || !config.showTileHighlight() || cameraOverridden
+ 			|| stateMachine.getState() != CameraStateMachine.CamState.ORBIT)
+ 		{
+diff --git a/firstperson/src/main/java/com/firstperson/FirstPersonRenderCallback.java b/firstperson/src/main/java/com/firstperson/FirstPersonRenderCallback.java
+index a29653f..20be93f 100644
+--- a/firstperson/src/main/java/com/firstperson/FirstPersonRenderCallback.java
++++ b/firstperson/src/main/java/com/firstperson/FirstPersonRenderCallback.java
+@@ -114,6 +114,10 @@ class FirstPersonRenderCallback implements RenderCallback
+ 		// body underneath it is already hidden, unlike Entity Hider's
+ 		// real config, which exposes hideLocalPlayer and hideLocalPlayer2D
+ 		// as two separate options for its more general use case.
++		if (renderable instanceof net.runelite.api.NPC && plugin.isBehindTheEyes((net.runelite.api.NPC) renderable))
++		{
++			return false;
++		}
+ 		Player local = client.getLocalPlayer();
+ 		boolean isLocalPlayerRenderable = local != null && renderable == local;
+ 
