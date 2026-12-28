@@ -2,6 +2,18 @@
 
 Newest first. Terms marked * are in the glossary at the bottom.
 
+## 4. A reading with two causes was taken as proof of one (2026-12-28, task 4 of the eye view plan)
+
+**What happened.** The engine will not always tilt the camera as far up as we ask, so the plugin works out the engine's limit: if the camera was
+drawn lower than we asked, that must be the limit. But dragging the view down with the mouse gives the same reading. The plugin then believed in a
+limit that was not there, and gliding out of eye view stopped at tilt 521 instead of the player's own 300.
+
+**Why it was dangerous.** The mistake had been there since task 1 and did nothing visible, because the plugin only ever held the view
+where the player had just put it. It started to matter when a later change moved the view somewhere else.
+
+**What to do.** Before treating a reading as proof of a cause, list what else produces it, and check for that too. Here the current target
+settles it: after a drag the camera is where the target says, and at a limit it is not.
+
 ## 3. Two checks that cover for each other look tested when neither is (2026-12-28, task 3 of the eye view plan)
 
 **What happened.** The eye view key must be left to the game while a dialogue is open. The code looks for that in several places in the game's

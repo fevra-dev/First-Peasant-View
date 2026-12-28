@@ -281,27 +281,38 @@ final class Glide {
 // FirstPersonConfig: GlideSpeed glideSpeed(), key "glideSpeed", name "Glide", default NORMAL; eyeZoom default 128
 ```
 
-- [ ] **Step 1:** Write the failing `GlideTest`:
+- [x] **Step 1:** Write the failing `GlideTest`:
   - `endsAreExact`: at start and end, zoom and pitch equal the two framings, for every speed and both directions. `OFF` is done at once.
   - `sizeOnScreenChangesEvenly`: size is `e^(0.00271 * zoom) / (targetUnits + cameraUnits at that progress)`. Its logarithm is linear in
     progress, within one zoom step.
   - `reversingContinuesFromWhereItIs`: reverse at 30% of the time inward. Progress is unchanged at that instant and falls from there.
-- [ ] **Step 2:** Implement `Glide`. Camera distance is linear in progress. Reversing at time fraction `t` starts the other direction at
+- [x] **Step 2:** Implement `Glide`. Camera distance is linear in progress. Reversing at time fraction `t` starts the other direction at
   `1 - t`. Zoom solves the size rule above for the current distance.
-- [ ] **Step 3:** Write the failing flow tests:
+- [x] **Step 3:** Write the failing flow tests:
   - `glidesInOverAQuarterSecond`: at 0 ms the focal point is the normal camera's; at 250 ms the camera is at the eye.
   - `forcedExitIsACut`: a cutscene, conflict, error, logout or plugin off during a glide gives mode 0 on that frame, with the player's zoom.
   - `rememberedLookHeight`: first entry aims for pitch 1. Look to 600, leave, enter: it aims for 600. Restart the plugin: 1 again.
   - `lookingAroundEndsTheSettling`: input during settling is kept, and we stop writing pitch.
   - `scrolledZoomIsSaved`: scroll to 300 in eye view, leave: `eyeZoom` is saved as 300, and not written when unchanged.
-- [ ] **Step 4:** Implement. On entry build the glide from the current framing to eye zoom and remembered pitch. Each eye frame writes zoom,
+- [x] **Step 4:** Implement. On entry build the glide from the current framing to eye zoom and remembered pitch. Each eye frame writes zoom,
   then `easePitch(glide pitch)`. After the glide, keep easing until the remembered pitch is reached or the target is not the one we last
   wrote. After the glide set both zoom maximums to 896 so scrolling works. For now a press in EYE glides out to the player's own framing.
   During a glide, reach or ease `AutoCameraWriter` holds no pitch goal, and the indoor view, orbit guard and combat zoom do not run; afterwards they
   start afresh (`indoorEngaged` and its streaks reset). Test it.
-- [ ] **Step 5:** `leavingEyeViewGivesBackThePlayersOwnZoom` now expects 128 on entry with default settings, and the player's own zoom and
+- [x] **Step 5:** `leavingEyeViewGivesBackThePlayersOwnZoom` now expects 128 on entry with default settings, and the player's own zoom and
   limits once the glide out is done.
-- [ ] **Step 6:** Run the checks; commit `feat: glide between the normal camera and eye view`.
+- [x] **Step 6:** Run the checks; commit `feat: glide between the normal camera and eye view`.
+
+**Decided while building:**
+- `EyeCameraDriver` also has `beginGlideOut()`. The glide out ends centred on the player, as in the spike, because the point remembered on entry
+  can trail a running player.
+- `PitchFloor.observe` also takes the current target. Without it, a view dragged down with the mouse read as the engine's limit, and the glide out
+  stopped short of the player's own tilt.
+- Pressing `3` during a glide reverses it already. Task 5's `pressingAgainDuringAGlideReversesIt` still has to cover the reach.
+- The automatic return after a fight cuts, because the design says only the player's own key glides.
+- *Press `1`* forgets the look height: the design keeps it "until the plugin is turned off" and calls `1` turning the plugin off.
+- A forced exit gives back the player's zoom but leaves the tilt where it was, as before. ADR-0003 rule 4 lists no pitch write there.
+- The zoom tests moved from `LookAndZoomFeelTest` to `EyeViewFlowTest`, which runs the real plugin with its real defaults.
 
 ---
 
