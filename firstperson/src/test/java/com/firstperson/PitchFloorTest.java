@@ -39,7 +39,7 @@ public class PitchFloorTest
 				{
 					misses.add(Math.abs(floor.nextDrawnPitch() - turn.drawnPitch));
 				}
-				floor.observe(turn.drawnPitch, turn.tenthMs * 100_000);
+				floor.observe(turn.drawnPitch, turn.pitchTarget, turn.tenthMs * 100_000);
 				floor.noteTarget(turn.pitchTarget);
 				lastFollowed = follows;
 				last = turn;
@@ -103,6 +103,22 @@ public class PitchFloorTest
 		}
 	}
 
+	@Test
+	public void draggingTheViewDownIsNotTheEnginesLimit()
+	{
+		PitchFloor dragged = new PitchFloor();
+		dragged.observe(1, 1, 0);
+		dragged.noteTarget(1);
+		dragged.observe(600, 600, 20_000_000);
+		assertEquals(300, dragged.easeTowards(300));
+
+		PitchFloor held = new PitchFloor();
+		held.observe(600, 1, 0);
+		held.noteTarget(1);
+		held.observe(600, 1, 20_000_000);
+		assertTrue("a real limit is still respected", held.easeTowards(300) > 580);
+	}
+
 	private static final class Settling
 	{
 		private final List<Integer> drawn = new ArrayList<>();
@@ -115,7 +131,7 @@ public class PitchFloorTest
 		PitchFloor pitchFloor = new PitchFloor();
 		double floor = startFloor;
 		int target = startPitch;
-		pitchFloor.observe(startPitch, 0);
+		pitchFloor.observe(startPitch, target, 0);
 		pitchFloor.noteTarget(target);
 		run.drawn.add(startPitch);
 		for (int ms = frameMs; ms <= 15_000; ms += frameMs)
@@ -127,7 +143,7 @@ public class PitchFloorTest
 			int drawn = Math.max(target, (int) Math.round(floor));
 			run.framesBelowTheFloor += target < Math.round(floor) ? 1 : 0;
 			run.drawn.add(drawn);
-			pitchFloor.observe(drawn, ms * 1_000_000L);
+			pitchFloor.observe(drawn, target, ms * 1_000_000L);
 			double t = Math.min(1.0, ms / (double) EASE_MS);
 			int wanted = (int) Math.round(startPitch + (1 - startPitch) * t * t * (3 - 2 * t));
 			target = pitchFloor.easeTowards(wanted);

@@ -35,14 +35,15 @@ final class PitchFloor
 		seenNanos = 0;
 	}
 
-	void observe(int drawnPitch, long nanos)
+	void observe(int drawnPitch, int targetNow, long nanos)
 	{
 		boolean still = drawnPitch == drawn;
 		frameTicks = drawn == UNKNOWN ? 0 : Math.min(MOST_TICKS_PER_FRAME, (nanos - now) / NANOS_PER_TICK);
 		drawn = drawnPitch;
 		now = nanos;
 		framesHeldBelowTarget = still && drawn < notedTarget ? framesHeldBelowTarget + 1 : 0;
-		drewAboveTarget = notedTarget != UNKNOWN && drawn > Math.max(LEVEL, notedTarget);
+		boolean draggedThere = drawn <= targetNow;
+		drewAboveTarget = notedTarget != UNKNOWN && drawn > Math.max(LEVEL, notedTarget) && !draggedThere;
 		if (drewAboveTarget)
 		{
 			seenFloor = drawn;

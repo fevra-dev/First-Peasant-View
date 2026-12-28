@@ -5,9 +5,12 @@ import static com.firstperson.CameraStateMachine.CamState.OFF;
 import static com.firstperson.CameraStateMachine.CamState.ORBIT;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import net.runelite.api.GameState;
 import net.runelite.api.Hitsplat;
 import net.runelite.api.NPC;
@@ -15,6 +18,7 @@ import net.runelite.api.events.HitsplatApplied;
 import net.runelite.api.events.InteractingChanged;
 import net.runelite.api.gameval.InterfaceID;
 import net.runelite.api.gameval.VarClientID;
+import net.runelite.client.events.ConfigChanged;
 import org.junit.Before;
 import org.junit.Test;
 
@@ -178,6 +182,7 @@ public class EyeViewFlowTest
 			PluginRig rig = in(view);
 			assertFalse("from " + view, rig.eyeKeyDown());
 			assertFalse("repeat from " + view, rig.eyeKeyDown());
+			rig.passMs(150);
 			assertView("from " + view, view == EYE ? ORBIT : EYE, rig);
 		}
 	}
@@ -207,6 +212,7 @@ public class EyeViewFlowTest
 		assertView("just before the hold counts", EYE, rig);
 		assertFalse("a repeat does not type", rig.eyeKeyDown());
 		rig.passMs(20);
+		rig.passMs(150);
 		assertView("held", ORBIT, rig);
 		rig.eyeKeyUp();
 		assertView("released", ORBIT, rig);
@@ -500,5 +506,471 @@ public class EyeViewFlowTest
 		Thread.sleep(3050);
 		rig.frame();
 		return rig;
+	}
+
+	@Test
+	public void theAutomaticReturnIsACut() throws Exception
+	{
+		assertEquals(128, returnedAfterAFight(false).game.zoom);
+	}
+
+	private static PluginRig zoomedTo(int zoom) throws Exception
+	{
+		PluginRig rig = new PluginRig();
+		rig.set("firstperson", "lockZoom", false);
+		rig.game.setZoomLimit(800);
+		rig.game.zoomTo(zoom);
+		rig.startPlugin();
+		return rig;
+	}
+
+	private static double cameraToEyeUnits(PluginRig rig)
+	{
+		double index = rig.game.drawnPitch / (double) EyeOrbitTables.PITCH_SCALE;
+		double[] orbit = EyeCameraDriver.eyeFocalPoint(0, 0, 0, rig.game.yawTarget,
+			EyeCameraDriver.sampleTable(EyeOrbitTables.yAxisAbsoluteChange, index),
+			EyeCameraDriver.sampleTable(EyeOrbitTables.xAndYAxisChangeWithPitch, index));
+		double facing = rig.game.yawTarget * 2 * Math.PI / 16384;
+		double east = rig.game.focalEast - orbit[0] - (6400 + 64 * Math.sin(facing));
+		double height = rig.game.focalHeight - orbit[1] + 200;
+		double north = rig.game.focalNorth - orbit[2] - (6400 - 64 * Math.cos(facing));
+		return Math.sqrt(east * east + height * height + north * north);
+	}
+
+	private static void normalCameraLooksAt(PluginRig rig, float east, float height, float north)
+	{
+		rig.game.focalEast = east;
+		rig.game.focalHeight = height;
+		rig.game.focalNorth = north;
+	}
+
+	private static void assertFocus(String when, float east, float height, float north, PluginRig rig)
+	{
+		assertEquals(when + ": east", east, rig.game.focalEast, 0.5);
+		assertEquals(when + ": height", height, rig.game.focalHeight, 0.5);
+		assertEquals(when + ": north", north, rig.game.focalNorth, 0.5);
+	}
+
+	@Test
+	public void glidesInOverAQuarterSecond() throws Exception
+	{
+		rig = zoomedTo(700);
+		rig.game.pitchTarget = 1024;
+		normalCameraLooksAt(rig, 6430, -85, 6390);
+		rig.eyeKeyDown();
+		rig.beforeRender();
+		assertFocus("at 0 ms", 6430, -85, 6390, rig);
+		assertEquals(700, rig.game.zoom);
+		assertEquals(1024, rig.game.pitchTarget);
+
+		rig.playMs(120);
+		assertTrue("on the way, " + cameraToEyeUnits(rig), cameraToEyeUnits(rig) > 200);
+		assertTrue("tilt on the way, " + rig.game.pitchTarget, rig.game.pitchTarget > 200 && rig.game.pitchTarget < 900);
+
+		rig.passMs(130);
+		assertEquals("at 250 ms", 0, cameraToEyeUnits(rig), 1);
+		assertEquals(128, rig.game.zoom);
+		assertEquals(1, rig.game.pitchTarget);
+	}
+
+	@Test
+	public void glidesOutToYourOwnView() throws Exception
+	{
+		rig = zoomedTo(700);
+		rig.pressToggleKey();
+		rig.game.pitchTarget = 900;
+		normalCameraLooksAt(rig, 6500, -85, 6400);
+		rig.pressEyeKey();
+		rig.playMs(200);
+
+		rig.eyeKeyDown();
+		rig.eyeKeyUp();
+		rig.passMs(140);
+		assertView("at 140 ms", EYE, rig);
+		assertTrue("nearly there, " + rig.game.zoom, rig.game.zoom > 650 && rig.game.zoom < 700);
+		rig.passMs(10);
+		assertView("at 150 ms", ORBIT, rig);
+		assertFocus("over the player, wherever the camera trailed on the way in", 6400, -85, 6400, rig);
+		assertEquals(700, rig.game.zoom);
+		assertEquals(900, rig.game.pitchTarget);
+	}
+
+	@Test
+	public void leavingAfterEnteringFromNormalPlayGivesThePluginsNormalCamera() throws Exception
+	{
+		rig.pressEyeKey();
+		rig.pressEyeKey();
+		assertView(ORBIT, rig);
+		assertEquals("Closeness", 1034, rig.game.zoom);
+		assertEquals(300, rig.game.pitchTarget);
+
+		rig = zoomedTo(700);
+		rig.set("firstperson", "relaxPitch", false);
+		rig.pressEyeKey();
+		rig.pressEyeKey();
+		assertView(ORBIT, rig);
+		assertEquals("zoom not locked", 700, rig.game.zoom);
+		assertEquals("pitch limit not relaxed", 1024, rig.game.pitchTarget);
+	}
+
+	@Test
+	public void leavingEyeViewGivesBackThePlayersOwnZoom() throws Exception
+	{
+		rig = zoomedTo(700);
+		rig.pressToggleKey();
+		rig.pressEyeKey();
+		assertEquals(128, rig.game.zoom);
+		rig.pressEyeKey();
+		assertEquals(700, rig.game.zoom);
+		assertEquals(800, (int) rig.game.varcs.get(VarClientID.CAMERA_ZOOM_SMALL_MAX));
+		assertEquals(800, (int) rig.game.varcs.get(VarClientID.CAMERA_ZOOM_BIG_MAX));
+	}
+
+	@Test
+	public void leavingEyeViewKeepsLockedZoom() throws Exception
+	{
+		rig.set("firstperson", "zoomCloseness", 1400);
+		rig.pressToggleKey();
+		rig.pressEyeKey();
+		assertEquals(128, rig.game.zoom);
+		rig.tapEyeKey();
+		rig.passMs(149);
+		assertTrue("no jump at the end, " + rig.game.zoom, rig.game.zoom > 1390);
+		rig.passMs(1);
+		assertEquals(1400, rig.game.zoom);
+	}
+
+	@Test
+	public void theGlideOutHeadsForTheZoomItWillLandOn() throws Exception
+	{
+		for (boolean lockedOnEntry : new boolean[]{false, true})
+		{
+			PluginRig rig = zoomedTo(400);
+			rig.set("firstperson", "lockZoom", lockedOnEntry);
+			rig.pressEyeKey();
+			rig.set("firstperson", "lockZoom", !lockedOnEntry);
+			rig.tapEyeKey();
+			rig.passMs(149);
+			int almost = rig.game.zoom;
+			rig.passMs(1);
+			assertView(ORBIT, rig);
+			assertEquals("locked on entry: " + lockedOnEntry, lockedOnEntry ? 400 : 1034, rig.game.zoom);
+			assertEquals("no jump, locked on entry: " + lockedOnEntry, rig.game.zoom, almost, 10);
+		}
+	}
+
+	@Test
+	public void pressingAgainTurnsTheGlideAround() throws Exception
+	{
+		rig = zoomedTo(700);
+		rig.pressToggleKey();
+		rig.tapEyeKey();
+		rig.passMs(100);
+		int zoom = rig.game.zoom;
+		rig.tapEyeKey();
+		assertEquals("from where it is", zoom, rig.game.zoom);
+		rig.passMs(60);
+		assertView("back in 40% of 150 ms", ORBIT, rig);
+		assertEquals(700, rig.game.zoom);
+
+		rig = in(EYE);
+		rig.game.pitchTarget = 600;
+		rig.playMs(40);
+		rig.tapEyeKey();
+		rig.passMs(75);
+		rig.tapEyeKey();
+		rig.passMs(125);
+		rig.playMs(200);
+		assertView("back in the eyes", EYE, rig);
+		assertEquals(128, rig.game.zoom);
+		assertEquals(600, rig.game.pitchTarget);
+	}
+
+	@Test
+	public void glideOffIsACut() throws Exception
+	{
+		rig = zoomedTo(700);
+		rig.set("firstperson", "glideSpeed", GlideSpeed.OFF);
+		rig.game.pitchTarget = 900;
+		rig.pressToggleKey();
+		rig.game.pitchTarget = 900;
+		rig.tapEyeKey();
+		assertView(EYE, rig);
+		assertEquals(128, rig.game.zoom);
+		assertEquals(1, rig.game.pitchTarget);
+		rig.frame();
+		rig.frame();
+		assertEquals(0, cameraToEyeUnits(rig), 1);
+		rig.tapEyeKey();
+		assertView(ORBIT, rig);
+		assertEquals(700, rig.game.zoom);
+		assertEquals(900, rig.game.pitchTarget);
+	}
+
+	private interface Exit
+	{
+		void happens(PluginRig rig) throws Exception;
+	}
+
+	@Test
+	public void forcedExitIsACut() throws Exception
+	{
+		Map<String, Exit> exits = Map.of(
+			"cutscene", rig ->
+			{
+				for (int i = 0; i < CameraStateMachine.RESET_CONFIRM_COUNT; i++)
+				{
+					rig.game.cameraMode = MODE_NORMAL;
+					rig.frame();
+				}
+			},
+			"conflict", rig ->
+			{
+				for (int i = 0; i < EyeCameraDriver.CONFLICT_CONFIRM_FRAMES; i++)
+				{
+					rig.game.focalEast += 100;
+					rig.frame();
+				}
+			},
+			"error", rig ->
+			{
+				rig.game.failNext("getLocalPlayer");
+				rig.frame();
+			},
+			"logout", rig -> rig.enter(GameState.LOGIN_SCREEN),
+			"boat", rig ->
+			{
+				rig.game.aboard = true;
+				rig.frame();
+			},
+			"first person off", PluginRig::pressToggleKey,
+			"plugin off", PluginRig::stopPlugin);
+		for (Map.Entry<String, Exit> exit : exits.entrySet())
+		{
+			for (boolean outward : new boolean[]{false, true})
+			{
+				String when = exit.getKey() + (outward ? " on the way out" : " on the way in");
+				PluginRig rig = zoomedTo(700);
+				rig.pressToggleKey();
+				rig.tapEyeKey();
+				if (outward)
+				{
+					rig.passMs(250);
+					rig.tapEyeKey();
+				}
+				rig.passMs(70);
+				assertView(when, EYE, rig);
+				assertTrue(when + ": mid-glide, " + rig.game.zoom, rig.game.zoom > 140 && rig.game.zoom < 690);
+
+				exit.getValue().happens(rig);
+				assertEquals(when, exit.getKey().endsWith("off") ? OFF : ORBIT, rig.plugin.getCameraState());
+				assertEquals(when, MODE_NORMAL, rig.game.cameraMode);
+				assertEquals(when, 700, rig.game.zoom);
+				assertEquals(when, 800, (int) rig.game.varcs.get(VarClientID.CAMERA_ZOOM_SMALL_MAX));
+				int pitch = rig.game.pitchTarget;
+				rig.playMs(300);
+				assertEquals(when + ": nothing keeps gliding", 700, rig.game.zoom);
+				assertEquals(when + ": nothing keeps tilting", pitch, rig.game.pitchTarget);
+			}
+		}
+	}
+
+	@Test
+	public void rememberedLookHeight() throws Exception
+	{
+		rig.pressEyeKey();
+		rig.playMs(400);
+		assertEquals("first entry", 1, rig.game.pitchTarget);
+
+		rig.game.pitchTarget = 600;
+		rig.playMs(40);
+		rig.pressEyeKey();
+		assertView(ORBIT, rig);
+		assertEquals(300, rig.game.pitchTarget);
+		rig.pressEyeKey();
+		assertEquals("after leaving with the key", 600, rig.game.pitchTarget);
+
+		rig.game.pitchTarget = 700;
+		rig.playMs(40);
+		rig.game.pitchTarget = 1024;
+		rig.enter(GameState.LOGIN_SCREEN);
+		rig.enter(GameState.LOGGED_IN);
+		rig.pressEyeKey();
+		assertEquals("after a logout, not what the engine had put there", 700, rig.game.pitchTarget);
+
+		rig.pressToggleKey();
+		rig.pressEyeKey();
+		assertEquals("after turning first person off", 1, rig.game.pitchTarget);
+
+		rig.game.pitchTarget = 600;
+		rig.playMs(40);
+		rig.stopPlugin();
+		rig.startPlugin();
+		rig.pressEyeKey();
+		assertEquals("after a plugin restart", 1, rig.game.pitchTarget);
+	}
+
+	@Test
+	public void leavingBeforeItSettlesKeepsTheRememberedLookHeight() throws Exception
+	{
+		rig.game.pitchFloor = 1024;
+		rig.pressEyeKey();
+		rig.playMs(100);
+		assertTrue("still settling, " + rig.game.pitchTarget, rig.game.pitchTarget > 500);
+		rig.pressEyeKey();
+		assertEquals("the normal camera heads for its own tilt", 300, rig.game.pitchTarget);
+		rig.game.pitchFloor = 1;
+		rig.pressEyeKey();
+		assertEquals(1, rig.game.pitchTarget);
+	}
+
+	@Test
+	public void settlesEvenlyAfterTheGlideWhenTheEngineHoldsTheViewDown()
+	{
+		rig.game.pitchFloor = 1024;
+		rig.game.pitchTarget = 1024;
+		rig.tapEyeKey();
+		rig.playMs(300);
+		int drawn = rig.game.drawnPitch;
+		for (int frame = 0; frame < 100; frame++)
+		{
+			rig.playMs(20);
+			assertTrue("our target stays above the engine's limit: " + rig.game.pitchTarget + " under " + rig.game.pitchFloor,
+				rig.game.pitchTarget >= Math.floor(rig.game.pitchFloor * 79 / 80));
+			assertTrue("keeps settling", rig.game.drawnPitch < drawn);
+			drawn = rig.game.drawnPitch;
+		}
+		rig.playMs(13_000);
+		assertEquals(1, rig.game.drawnPitch);
+	}
+
+	@Test
+	public void lookingAroundEndsTheSettling() throws Exception
+	{
+		rig.game.pitchFloor = 1024;
+		rig.pressEyeKey();
+		rig.playMs(100);
+		int settling = rig.game.pitchTarget;
+		rig.playMs(100);
+		assertTrue("settling moves the view", rig.game.pitchTarget < settling);
+		rig.game.pitchTarget = 1200;
+		rig.playMs(500);
+		assertEquals("after the glide", 1200, rig.game.pitchTarget);
+
+		rig = zoomedTo(700);
+		rig.game.pitchTarget = 1024;
+		rig.tapEyeKey();
+		rig.passMs(100);
+		rig.game.pitchTarget = 1200;
+		rig.playMs(400);
+		assertEquals("during the glide", 1200, rig.game.pitchTarget);
+		assertEquals("which still arrives", 128, rig.game.zoom);
+		assertEquals(0, cameraToEyeUnits(rig), 1);
+		rig.pressEyeKey();
+		rig.pressEyeKey();
+		assertEquals("and is what you come back to", 1200, rig.game.pitchTarget);
+	}
+
+	@Test
+	public void scrolledZoomIsSaved() throws Exception
+	{
+		Map<String, Exit> exits = Map.of(
+			"key", PluginRig::pressEyeKey,
+			"logout", rig -> rig.enter(GameState.LOGIN_SCREEN),
+			"first person off", PluginRig::pressToggleKey);
+		for (Map.Entry<String, Exit> exit : exits.entrySet())
+		{
+			String how = exit.getKey();
+			PluginRig rig = in(EYE);
+			List<String> saved = new ArrayList<>();
+			rig.eventBus.register(ConfigChanged.class, event ->
+			{
+				if (event.getKey().equals("eyeZoom"))
+				{
+					saved.add(event.getNewValue());
+				}
+			}, 0);
+			rig.game.zoomTo(300);
+			rig.playMs(40);
+			assertEquals(how + ": scrolling works", 300, rig.game.zoom);
+			exit.getValue().happens(rig);
+			assertEquals(how, List.of("300"), saved);
+			assertEquals(how + ": normal camera", how.equals("first person off") ? 0 : 1034, rig.game.zoom);
+
+			rig.enter(GameState.LOGGED_IN);
+			rig.pressEyeKey();
+			assertEquals(how, 300, rig.game.zoom);
+			exit.getValue().happens(rig);
+			assertEquals(how + ": unchanged, not written again", List.of("300"), saved);
+		}
+	}
+
+	@Test
+	public void leavingMidGlideSavesNoZoom() throws Exception
+	{
+		rig.tapEyeKey();
+		rig.passMs(100);
+		rig.enter(GameState.LOGIN_SCREEN);
+		assertNull(rig.get("firstperson", "eyeZoom", Integer.class));
+	}
+
+	@Test
+	public void theEyeZoomSettingAppliesLive() throws Exception
+	{
+		rig.pressEyeKey();
+		rig.set("firstperson", "eyeZoom", 400);
+		rig.runClientThread();
+		assertEquals(400, rig.game.zoom);
+		rig.game.zoomTo(500);
+		rig.playMs(40);
+		assertEquals("and scrolling still works", 500, rig.game.zoom);
+
+		rig = in(ORBIT);
+		rig.tapEyeKey();
+		rig.passMs(100);
+		rig.set("firstperson", "eyeZoom", 400);
+		rig.passMs(150);
+		assertEquals("changed during the glide", 400, rig.game.zoom);
+	}
+
+	@Test
+	public void automaticCameraWorkWaitsForTheGlide() throws Exception
+	{
+		rig = in(ORBIT);
+		rig.game.underRoof = true;
+		rig.playMs(600);
+		assertTrue("the indoor view was raising the camera, " + rig.game.pitchTarget, rig.game.pitchTarget > 300);
+		rig.game.pitchTarget = 300;
+		rig.pressEyeKey();
+		rig.playMs(600);
+		assertEquals("in eye view", 1, rig.game.pitchTarget);
+
+		rig.pressEyeKey();
+		assertView(ORBIT, rig);
+		assertEquals(300, rig.game.pitchTarget);
+		rig.playMs(400);
+		assertEquals("counts its frames from zero", 300, rig.game.pitchTarget);
+		rig.playMs(600);
+		assertTrue("then raises the camera again", rig.game.pitchTarget > 300);
+	}
+
+	@Test
+	public void combatZoomWaitsForTheGlide() throws Exception
+	{
+		rig.set("firstperson", "combatCloseness", 600);
+		rig.set("firstperson", "combatClosenessAuto", false);
+		rig.pressToggleKey();
+		rig.game.opponent = goblin;
+		rig.playMs(200);
+		assertTrue("closing in, " + rig.game.zoom, rig.game.zoom < 1034);
+		rig.pressEyeKey();
+		rig.playMs(200);
+		assertEquals("in eye view", 128, rig.game.zoom);
+		rig.tapEyeKey();
+		rig.passMs(150);
+		assertView(ORBIT, rig);
+		assertEquals("back at Closeness", 1034, rig.game.zoom);
+		rig.playMs(200);
+		assertTrue("then closing in again, " + rig.game.zoom, rig.game.zoom < 1034 && rig.game.zoom > 800);
 	}
 }

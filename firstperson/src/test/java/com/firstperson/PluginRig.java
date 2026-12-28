@@ -98,6 +98,11 @@ class PluginRig
 		settings.setConfiguration(group, key, value);
 	}
 
+	<T> T get(String group, String key, Class<T> type)
+	{
+		return settings.getConfiguration(group, key, type);
+	}
+
 	void startPlugin() throws Exception
 	{
 		plugin.startUp();
@@ -139,7 +144,14 @@ class PluginRig
 		clientTurn();
 	}
 
+	/** A tap, and time for the glide it starts. */
 	void pressEyeKey()
+	{
+		tapEyeKey();
+		passMs(GlideSpeed.NORMAL.inMs);
+	}
+
+	void tapEyeKey()
 	{
 		eyeKeyDown();
 		eyeKeyUp();
@@ -191,6 +203,16 @@ class PluginRig
 	{
 		nanos += ms * 1_000_000;
 		clientTurn();
+	}
+
+	/** Plays on at 50 frames a second. */
+	void playMs(int ms)
+	{
+		for (int played = 0; played < ms; played += 20)
+		{
+			game.tick();
+			passMs(20);
+		}
 	}
 
 	private void clientTurn()
@@ -255,7 +277,7 @@ class PluginRig
 
 	void beforeRender()
 	{
-		game.drawnPitch = game.pitchTarget;
+		game.drawnPitch = Math.max(game.pitchTarget, (int) Math.round(game.pitchFloor));
 		eventBus.post(new BeforeRender());
 	}
 

@@ -5,19 +5,14 @@ import static org.junit.Assert.assertTrue;
 
 import java.awt.Container;
 import java.awt.event.KeyEvent;
-import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
-import java.lang.reflect.Method;
 import java.util.HashMap;
 import java.util.Map;
 import net.runelite.api.Client;
-import net.runelite.api.events.BeforeRender;
-import net.runelite.api.gameval.VarClientID;
-import net.runelite.client.callback.ClientThread;
 import org.junit.Before;
 import org.junit.Test;
 
-/** Drives the real look, eye and zoom classes against a scripted client. */
+/** Drives the real look and eye classes against a scripted client. */
 public class LookAndZoomFeelTest
 {
 	private static final int VANILLA_PITCH_FLOOR = 1024;
@@ -36,18 +31,12 @@ public class LookAndZoomFeelTest
 		settings.put("lookRadiusPixels", 240);
 		settings.put("lookDeadzonePixels", 16);
 		settings.put("arrowKeyLook", true);
-		settings.put("zoomCloseness", 600);
-		settings.put("eyeZoom", 235);
 
 		plugin = new FirstPersonPlugin();
 		set(plugin, "active", true);
 		set(plugin, "client", client);
 		set(plugin, "config", config);
-		set(plugin, "clientThread", construct(ClientThread.class));
 		set(plugin, "stateMachine", new CameraStateMachine(client));
-		set(plugin, "eyeDriver", new EyeCameraDriver(client));
-		set(plugin, "autoWriter", new AutoCameraWriter(client));
-		set(plugin, "orbitGuard", construct(OrbitGuard.class));
 		look = new FirstPersonLookHandler(client, plugin, config);
 	}
 
@@ -154,63 +143,6 @@ public class LookAndZoomFeelTest
 		assertEquals(6400, game.focalEast, 1);
 	}
 
-	@Test
-	public void eyeViewKeepsSettlingToTheHeightThePlayerAskedFor() throws Exception
-	{
-		set(plugin, "stateMachine", eyeState());
-		call("onEnteredEye");
-		game.pitchTarget = 300;
-		double floor = 1024;
-		for (int frame = 0; frame < 130; frame++)
-		{
-			floor = 1 + (floor - 1) * 79 / 80;
-			game.drawnPitch = Math.max(game.pitchTarget, (int) Math.round(floor));
-			eyeFrame();
-			Thread.sleep(20);
-		}
-		assertEquals(300, game.drawnPitch);
-		assertEquals(300, game.pitchTarget);
-	}
-
-	private CameraStateMachine eyeState()
-	{
-		CameraStateMachine machine = new CameraStateMachine(client);
-		machine.submit(CameraStateMachine.CamEvent.ACTIVATE, 0);
-		machine.submit(CameraStateMachine.CamEvent.TOGGLE_EYE, 0);
-		return machine;
-	}
-
-	private void eyeFrame() throws Exception
-	{
-		Method frame = FirstPersonPlugin.class.getDeclaredMethod("runEyeFrame", long.class);
-		frame.setAccessible(true);
-		frame.invoke(plugin, 0L);
-		plugin.onBeforeRender(new BeforeRender());
-	}
-
-	@Test
-	public void leavingEyeViewGivesBackThePlayersOwnZoom() throws Exception
-	{
-		settings.put("lockZoom", false);
-		orbitZoomedTo(700, 896);
-		call("onEnteredEye");
-		assertEquals(235, game.zoom);
-		leaveEye();
-		assertEquals(700, game.zoom);
-		assertEquals(896, (int) game.varcs.get(VarClientID.CAMERA_ZOOM_SMALL_MAX));
-		assertEquals(896, (int) game.varcs.get(VarClientID.CAMERA_ZOOM_BIG_MAX));
-	}
-
-	@Test
-	public void leavingEyeViewKeepsLockedZoom() throws Exception
-	{
-		settings.put("lockZoom", true);
-		orbitZoomedTo(600, 600);
-		call("onEnteredEye");
-		leaveEye();
-		assertEquals(600, game.zoom);
-	}
-
 	private void pushCursorToTop() throws Exception
 	{
 		look.setLookHeld(true);
@@ -231,17 +163,8 @@ public class LookAndZoomFeelTest
 		{
 			driver.observe(frame * 20_000_000L);
 			driver.noteTargets();
-			assertTrue("no conflict stand-down", driver.frame());
+			assertTrue("no conflict stand-down", driver.frame(1));
 		}
-	}
-
-	private void orbitZoomedTo(int value, int innerLimit)
-	{
-		game.varcs.put(VarClientID.CAMERA_ZOOM_SMALL_MAX, innerLimit);
-		game.varcs.put(VarClientID.CAMERA_ZOOM_BIG_MAX, innerLimit);
-		game.varcs.put(VarClientID.CAMERA_ZOOM_SMALL, value);
-		game.varcs.put(VarClientID.CAMERA_ZOOM_BIG, value);
-		game.zoom = value;
 	}
 
 	private void tapLeftOnce() throws Exception
@@ -266,46 +189,10 @@ public class LookAndZoomFeelTest
 		last.setLong(look, System.nanoTime() - (long) (millis * 1_000_000));
 	}
 
-	private void leaveEye() throws Exception
-	{
-		Method drop = FirstPersonPlugin.class.getDeclaredMethod("onDroppedFromEye", boolean.class);
-		drop.setAccessible(true);
-		drop.invoke(plugin, false);
-	}
-
-	private void call(String method) throws Exception
-	{
-		Method m = FirstPersonPlugin.class.getDeclaredMethod(method);
-		m.setAccessible(true);
-		m.invoke(plugin);
-	}
-
 	private static void set(Object target, String field, Object value) throws Exception
 	{
 		Field f = FirstPersonPlugin.class.getDeclaredField(field);
 		f.setAccessible(true);
 		f.set(target, value);
-	}
-
-	private <T> T construct(Class<T> type) throws Exception
-	{
-		Constructor<?> constructor = type.getDeclaredConstructors()[0];
-		constructor.setAccessible(true);
-		Object[] args = new Object[constructor.getParameterCount()];
-		for (int i = 0; i < args.length; i++)
-		{
-			Class<?> p = constructor.getParameterTypes()[i];
-			args[i] = p == Client.class ? client : p == FirstPersonConfig.class ? config : null;
-		}
-		T made = type.cast(constructor.newInstance(args));
-		for (Field f : type.getDeclaredFields())
-		{
-			if (f.getType() == Client.class)
-			{
-				f.setAccessible(true);
-				f.set(made, client);
-			}
-		}
-		return made;
 	}
 }

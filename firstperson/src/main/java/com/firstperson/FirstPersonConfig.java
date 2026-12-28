@@ -233,11 +233,21 @@ public interface FirstPersonConfig extends Config
 	@ConfigItem(
 		keyName = "eyeZoom",
 		name = "Eye view closeness",
-		description = "Field of view in eye view: higher is narrower, lower is wider. Around 250 felt best in play. Applies live. Leaving eye view gives back your orbit zoom"
+		description = "Field of view in eye view: higher is narrower, lower is wider. Scrolling in eye view changes it too. Applies live. Leaving eye view gives back your orbit zoom"
 	)
 	default int eyeZoom()
 	{
-		return 250;
+		return 128;
+	}
+
+	@ConfigItem(
+		keyName = "glideSpeed",
+		name = "Glide",
+		description = "How fast the camera travels between the normal view and your eyes when you press the eye view key. Off switches at once"
+	)
+	default GlideSpeed glideSpeed()
+	{
+		return GlideSpeed.NORMAL;
 	}
 
 	@ConfigItem(

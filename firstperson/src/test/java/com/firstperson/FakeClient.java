@@ -1,13 +1,16 @@
 package com.firstperson;
 
 import java.lang.reflect.Proxy;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
 import net.runelite.api.Actor;
 import net.runelite.api.Client;
+import net.runelite.api.Constants;
 import net.runelite.api.GameState;
 import net.runelite.api.Player;
 import net.runelite.api.Point;
+import net.runelite.api.Scene;
 import net.runelite.api.WorldView;
 import net.runelite.api.coords.LocalPoint;
 import net.runelite.api.gameval.InterfaceID;
@@ -26,6 +29,7 @@ class FakeClient
 	int drawnYaw = -1;
 	int pitchTarget = 2000;
 	int drawnPitch = 2000;
+	double pitchFloor = 1;
 	int mouseX = CENTER_X;
 	int mouseY = CENTER_Y;
 	float focalEast;
@@ -36,6 +40,7 @@ class FakeClient
 	Actor opponent;
 	GameState gameState = GameState.LOGGED_IN;
 	boolean aboard;
+	boolean underRoof;
 	String chatLine = "";
 	boolean inputFieldFocused;
 	final Map<Integer, Widget> widgets = new HashMap<>(Map.of(
@@ -55,6 +60,21 @@ class FakeClient
 		}
 	});
 
+	private final Scene scene = proxy(Scene.class, (name, args) -> name.equals("getExtendedTileSettings") ? tileSettings() : null);
+
+	private byte[][][] tileSettings()
+	{
+		byte[][][] settings = new byte[4][Constants.EXTENDED_SCENE_SIZE][Constants.EXTENDED_SCENE_SIZE];
+		if (underRoof)
+		{
+			for (byte[] column : settings[0])
+			{
+				Arrays.fill(column, (byte) Constants.TILE_FLAG_UNDER_ROOF);
+			}
+		}
+		return settings;
+	}
+
 	private final WorldView worldView = proxy(WorldView.class, (name, args) ->
 	{
 		switch (name)
@@ -63,6 +83,7 @@ class FakeClient
 			case "getTileSettings": return new byte[4][105][105];
 			case "getSizeX": case "getSizeY": return 104;
 			case "isTopLevel": return true;
+			case "getScene": return scene;
 			default: return null;
 		}
 	});
@@ -82,9 +103,7 @@ class FakeClient
 			case "getVarcIntValue": return varcs.getOrDefault((Integer) args[0], 0);
 			case "setVarcIntValue": varcs.put((Integer) args[0], (Integer) args[1]); return null;
 			case "runScript":
-				zoom = Math.min((Integer) ((Object[]) args[0])[1], varcs.get(VarClientID.CAMERA_ZOOM_SMALL_MAX));
-				varcs.put(VarClientID.CAMERA_ZOOM_SMALL, zoom);
-				varcs.put(VarClientID.CAMERA_ZOOM_BIG, zoom);
+				zoomTo((Integer) ((Object[]) args[0])[1]);
 				return null;
 			case "isClientThread": return true;
 			case "getCameraMode": return cameraMode;
@@ -114,6 +133,26 @@ class FakeClient
 			default: return null;
 		}
 	});
+
+	/** What the scroll wheel and the game's own zoom script do: move the zoom, up to its limit. */
+	void zoomTo(int wanted)
+	{
+		zoom = Math.min(wanted, varcs.get(VarClientID.CAMERA_ZOOM_SMALL_MAX));
+		varcs.put(VarClientID.CAMERA_ZOOM_SMALL, zoom);
+		varcs.put(VarClientID.CAMERA_ZOOM_BIG, zoom);
+	}
+
+	void setZoomLimit(int limit)
+	{
+		varcs.put(VarClientID.CAMERA_ZOOM_SMALL_MAX, limit);
+		varcs.put(VarClientID.CAMERA_ZOOM_BIG_MAX, limit);
+	}
+
+	/** One 20 ms client tick of the engine lowering its own pitch limit, as measured: see PitchFloor. */
+	void tick()
+	{
+		pitchFloor = 1 + (pitchFloor - 1) * 79 / 80;
+	}
 
 	void failNext(String method)
 	{

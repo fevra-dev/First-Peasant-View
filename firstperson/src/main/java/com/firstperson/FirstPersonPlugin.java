@@ -191,6 +191,10 @@ public class FirstPersonPlugin extends Plugin
 	private static final int FIRST_PERSON_PITCH_TARGET = 300;
 	private static final int LEVEL_PITCH = 1;
 	private static final int UNRELAXED_HIGHEST_LOOK = 1024;
+	private static final int EYE_ZOOM_MIN = 128;
+	private static final int EYE_ZOOM_MAX = 896;
+	private static final double NEAREST_TARGET_UNITS = 100;
+	private static final double USUAL_TARGET_UNITS = 200;
 
 	private static final float AFTER_THE_CAMERA_PLUGIN = -1;
 
@@ -276,6 +280,13 @@ public class FirstPersonPlugin extends Plugin
 
 	// The player's own orbit zoom, held while eye view borrows the zoom.
 	private int[] orbitZoom;
+	private int orbitPitch;
+
+	private Glide glide;
+	private boolean settlingPitch;
+	private int writtenPitch = -1;
+	private int lookHeight = LEVEL_PITCH;
+	private int eyeZoom;
 
 	private WorldPoint aimTile;
 
@@ -313,8 +324,6 @@ public class FirstPersonPlugin extends Plugin
 	private boolean zoomDefaultsCaptured;
 
 	private boolean focalPointFought;
-	private int wantedEyePitch;
-	private int easedEyePitch = -1;
 
 	// Indoor overhead view (seventh-session request): under a roof, ease
 	// pitch up to an overhead room view. Roof flag is a stable binary
@@ -395,13 +404,18 @@ public class FirstPersonPlugin extends Plugin
 		{
 			return;
 		}
-		if (stateMachine.getState() != CameraStateMachine.CamState.EYE && !canEnterEyeView())
+		if (stateMachine.getState() == CameraStateMachine.CamState.EYE)
+		{
+			turnBack(nanoClock.getAsLong());
+			return;
+		}
+		if (!canEnterEyeView())
 		{
 			return;
 		}
 		if (active)
 		{
-			toggleEyeState(nowMs);
+			enterEyeView(CameraStateMachine.CamEvent.TOGGLE_EYE, nowMs, client.getCameraPitchTarget(), config.glideSpeed());
 		}
 		else
 		{
@@ -482,23 +496,120 @@ public class FirstPersonPlugin extends Plugin
 			dropToOrbit(CameraStateMachine.CamEvent.CONFLICT, nowMs, false);
 			return;
 		}
-		eyeDriver.observe(nanoClock.getAsLong());
-		easeEyePitch();
+		long now = nanoClock.getAsLong();
+		eyeDriver.observe(now);
+		if (glide != null)
+		{
+			writeZoom(glide.zoom(now));
+		}
+		settlePitch(now);
 		eyeDriver.noteTargets();
+		rememberEyeView();
+		if (glide != null && glide.isDone(now))
+		{
+			finishGlide(nowMs);
+		}
 	}
 
-	private void easeEyePitch()
+	private void settlePitch(long now)
 	{
+		if (!settlingPitch)
+		{
+			return;
+		}
 		int target = client.getCameraPitchTarget();
-		if (target != easedEyePitch)
+		if (writtenPitch >= 0 && target != writtenPitch)
 		{
-			wantedEyePitch = target;
+			settlingPitch = false;
+			return;
 		}
-		easedEyePitch = eyeDriver.easePitch(wantedEyePitch);
-		if (easedEyePitch != target)
+		int wanted = glide != null ? glide.pitch(now) : lookHeight;
+		writtenPitch = eyeDriver.easePitch(wanted);
+		if (writtenPitch != target)
 		{
-			client.setCameraPitchTarget(easedEyePitch);
+			client.setCameraPitchTarget(writtenPitch);
 		}
+		settlingPitch = glide != null || writtenPitch != wanted || client.getCameraPitch() > wanted;
+	}
+
+	/** At frame end only: by the time the next frame is drawn, the engine has swapped in a pitch target of its own (design, section 1). */
+	private void rememberEyeView()
+	{
+		if (!settlingPitch && (glide == null || !glide.isOutward()))
+		{
+			lookHeight = Math.max(LEVEL_PITCH, client.getCameraPitchTarget());
+		}
+		if (glide == null)
+		{
+			eyeZoom = Math.max(EYE_ZOOM_MIN, Math.min(EYE_ZOOM_MAX, currentZoom()));
+		}
+	}
+
+	private void saveEyeZoom()
+	{
+		if (eyeZoom != config.eyeZoom())
+		{
+			configManager.setConfiguration("firstperson", "eyeZoom", eyeZoom);
+		}
+	}
+
+	private void turnBack(long now)
+	{
+		if (glide != null)
+		{
+			glide.reverse(now);
+			return;
+		}
+		rememberEyeView();
+		saveEyeZoom();
+		GlideSpeed speed = config.glideSpeed();
+		Framing eye = new Framing(currentZoom(), client.getCameraPitchTarget(), EyeCameraDriver.LEAN_BACK_UNITS);
+		Framing orbit = new Framing(orbitZoomNow(), orbitPitch, EyeCameraDriver.orbitDistance(orbitPitch));
+		eyeDriver.beginGlideOut();
+		begin(new Glide(orbit, eye, targetUnits(), speed.inMs, speed.outMs, true, now));
+	}
+
+	private void begin(Glide next)
+	{
+		glide = next;
+		settlingPitch = true;
+		writtenPitch = -1;
+	}
+
+	private void finishGlide(long nowMs)
+	{
+		if (glide.isOutward())
+		{
+			if (settlingPitch)
+			{
+				client.setCameraPitchTarget(orbitPitch);
+			}
+			stateMachine.submit(CameraStateMachine.CamEvent.TOGGLE_EYE, nowMs);
+			onDroppedFromEye(false);
+			return;
+		}
+		glide = null;
+		applyEyeZoom();
+	}
+
+	private void applyEyeZoom()
+	{
+		writeZoom(eyeZoom);
+		client.setVarcIntValue(VarClientID.CAMERA_ZOOM_SMALL_MAX, EYE_ZOOM_MAX);
+		client.setVarcIntValue(VarClientID.CAMERA_ZOOM_BIG_MAX, EYE_ZOOM_MAX);
+	}
+
+	private int currentZoom()
+	{
+		return client.getVarcIntValue(client.isResized() ? VarClientID.CAMERA_ZOOM_BIG : VarClientID.CAMERA_ZOOM_SMALL);
+	}
+
+	private double targetUnits()
+	{
+		Player local = client.getLocalPlayer();
+		Actor opponent = local.getInteracting();
+		LocalPoint there = opponent == null ? null : opponent.getLocalLocation();
+		return there == null ? USUAL_TARGET_UNITS : Math.max(NEAREST_TARGET_UNITS, local.getLocalLocation().distanceTo(there));
 	}
 
 	@Subscribe
@@ -510,7 +621,7 @@ public class FirstPersonPlugin extends Plugin
 		}
 		try
 		{
-			if (!isAboard() && !eyeDriver.frame())
+			if (!isAboard() && !eyeDriver.frame(glide == null ? 1 : glide.progress(nanoClock.getAsLong())))
 			{
 				focalPointFought = true;
 			}
@@ -561,10 +672,10 @@ public class FirstPersonPlugin extends Plugin
 			else if (nowMs - combatQuietSinceMs >= AUTO_RETURN_LINGER_MS)
 			{
 				combatDropArmed = false;
-				if (canEnterEyeView() && stateMachine.submit(CameraStateMachine.CamEvent.AUTO_RETURN, nowMs)
-					== CameraStateMachine.CamState.EYE)
+				if (canEnterEyeView())
 				{
-					onEnteredEye();
+					enterEyeView(CameraStateMachine.CamEvent.AUTO_RETURN, nowMs, client.getCameraPitchTarget(), GlideSpeed.OFF);
+					runEyeFrame(nowMs);
 				}
 			}
 		}
@@ -713,25 +824,6 @@ public class FirstPersonPlugin extends Plugin
 		}
 	}
 
-	private void toggleEyeState(long nowMs)
-	{
-		CameraStateMachine.CamState before = stateMachine.getState();
-		CameraStateMachine.CamState after =
-			stateMachine.submit(CameraStateMachine.CamEvent.TOGGLE_EYE, nowMs);
-		if (before == after)
-		{
-			return;
-		}
-		if (after == CameraStateMachine.CamState.EYE)
-		{
-			onEnteredEye();
-		}
-		else
-		{
-			onDroppedFromEye(false);
-		}
-	}
-
 	private void dropToOrbit(CameraStateMachine.CamEvent event, long nowMs, boolean combatTriggered)
 	{
 		if (stateMachine.getState() != CameraStateMachine.CamState.EYE
@@ -748,11 +840,17 @@ public class FirstPersonPlugin extends Plugin
 		onDroppedFromEye(combatTriggered);
 	}
 
-	private void onEnteredEye()
+	private void enterEyeView(CameraStateMachine.CamEvent how, long nowMs, int pitchToReturnTo, GlideSpeed speed)
 	{
+		eyeZoom = config.eyeZoom();
+		if (stateMachine.submit(how, nowMs) != CameraStateMachine.CamState.EYE)
+		{
+			return;
+		}
+		orbitZoom = config.lockZoom() ? null : readOrbitZoom();
+		orbitPitch = pitchToReturnTo;
 		eyeDriver.reset();
 		focalPointFought = false;
-		easedEyePitch = -1;
 		autoWriter.reset();
 		orbitGuard.reset(this, autoWriter);
 		combatDropArmed = false;
@@ -760,14 +858,12 @@ public class FirstPersonPlugin extends Plugin
 		indoorEngaged = false;
 		underRoofStreak = 0;
 		outdoorStreak = 0;
-		// Eye-view zoom calibration (eighth-session discovery): the
-		// mode-1 orbit radius follows the zoom scalar, so the focal
-		// -point cancellation only lands the camera at the eye at a
-		// matching zoom. Drive it to the configured value and schedule
-		// a cam-to-eye measurement for the calibration log.
-		orbitZoom = config.lockZoom() ? null : readOrbitZoom();
-		applyLiveZoom(config.eyeZoom());
 		zoomMeasureCountdown = 90;
+		int drawnPitch = client.getCameraPitch();
+		Framing orbit = new Framing(currentZoom(), drawnPitch, EyeCameraDriver.orbitDistance(drawnPitch));
+		Framing eye = new Framing(eyeZoom, lookHeight, EyeCameraDriver.LEAN_BACK_UNITS);
+		eyeDriver.beginGlide();
+		begin(new Glide(orbit, eye, targetUnits(), speed.inMs, speed.outMs, false, nanoClock.getAsLong()));
 	}
 
 	private int[] readOrbitZoom()
@@ -778,6 +874,16 @@ public class FirstPersonPlugin extends Plugin
 			client.getVarcIntValue(VarClientID.CAMERA_ZOOM_SMALL),
 			client.getVarcIntValue(VarClientID.CAMERA_ZOOM_BIG)
 		};
+	}
+
+	private int orbitZoomNow()
+	{
+		if (config.lockZoom())
+		{
+			return config.zoomCloseness();
+		}
+		int[] smallAndBig = orbitZoom == null ? new int[] {defaultZoomSmall, defaultZoomBig} : new int[] {orbitZoom[2], orbitZoom[3]};
+		return smallAndBig[client.isResized() ? 1 : 0];
 	}
 
 	private void applyOrbitZoom()
@@ -801,6 +907,7 @@ public class FirstPersonPlugin extends Plugin
 	/** Every EYE -> ORBIT path funnels here, whatever the trigger. */
 	private void onDroppedFromEye(boolean combatTriggered)
 	{
+		stopGliding();
 		settleUntilMs = System.currentTimeMillis() + FirstPersonMouseHandler.SETTLE_MS;
 		combatDropArmed = combatTriggered;
 		combatQuietSinceMs = 0;
@@ -810,6 +917,13 @@ public class FirstPersonPlugin extends Plugin
 		// states). Already on the client thread (frame driver), invoke
 		// runs synchronously; kept for the rare non-frame caller.
 		clientThread.invoke(this::applyOrbitZoom);
+		saveEyeZoom();
+	}
+
+	private void stopGliding()
+	{
+		glide = null;
+		settlingPitch = false;
 	}
 
 	// Minimap bounds cache: client thread writes each frame, AWT reads.
@@ -890,12 +1004,11 @@ public class FirstPersonPlugin extends Plugin
 	 */
 	private void applyLiveZoom(int zoom)
 	{
-		// Floor 128 (vanilla full zoom-out) rather than 512: EYE state
-		// legitimately runs low zooms — the mode-1 orbit radius follows
-		// the scalar (eighth-session discovery), so eyeZoom ~250 is the
-		// calibration that lands the camera at the eye. Orbit-state
-		// callers all pass >= 512 by config range.
-		zoom = Math.max(128, Math.min(zoom, OrbitGuard.ZOOM_MAX));
+		writeZoom(Math.max(EYE_ZOOM_MIN, Math.min(zoom, OrbitGuard.ZOOM_MAX)));
+	}
+
+	private void writeZoom(int zoom)
+	{
 		client.setVarcIntValue(VarClientID.CAMERA_ZOOM_SMALL_MAX, zoom);
 		client.setVarcIntValue(VarClientID.CAMERA_ZOOM_BIG_MAX, zoom);
 		client.runScript(ScriptID.CAMERA_DO_ZOOM, zoom, zoom);
@@ -1069,16 +1182,18 @@ public class FirstPersonPlugin extends Plugin
 		cameraOverridden = false;
 		overrideGraceFrames = OVERRIDE_GRACE_FRAMES;
 
-		CameraStateMachine.CamState view = stateMachine.submit(how, System.currentTimeMillis());
+		int normalPitch = config.relaxPitch() ? FIRST_PERSON_PITCH_TARGET : UNRELAXED_HIGHEST_LOOK;
+		if (how == CameraStateMachine.CamEvent.ACTIVATE_EYE)
+		{
+			enterEyeView(how, System.currentTimeMillis(), normalPitch, config.glideSpeed());
+			return;
+		}
+		stateMachine.submit(how, System.currentTimeMillis());
 		// Enter first person: level the view toward the horizon.
 		// One write, native smoothing animates the transition, and
 		// the player keeps full pitch control afterwards.
-		client.setCameraPitchTarget(Math.max(FIRST_PERSON_PITCH_TARGET, highestLook()));
-		if (view == CameraStateMachine.CamState.EYE)
-		{
-			onEnteredEye();
-		}
-		else if (config.lockZoom())
+		client.setCameraPitchTarget(normalPitch);
+		if (config.lockZoom())
 		{
 			applyInnerZoom();
 		}
@@ -1111,8 +1226,15 @@ public class FirstPersonPlugin extends Plugin
 		// DEACTIVATE forces the verified mode-0 restore first
 		// (ADR-0002 rule 4); the LOGGED_IN safety net and the frame
 		// driver retry until read-back confirms.
+		boolean leavingEyeView = stateMachine.getState() == CameraStateMachine.CamState.EYE;
 		stateMachine.submit(CameraStateMachine.CamEvent.DEACTIVATE, System.currentTimeMillis());
+		stopGliding();
+		lookHeight = LEVEL_PITCH;
 		restoreZoomDefaults();
+		if (leavingEyeView)
+		{
+			saveEyeZoom();
+		}
 		// Full deactivation ends the capture epoch.
 		zoomDefaultsCaptured = false;
 	}
@@ -1232,9 +1354,10 @@ public class FirstPersonPlugin extends Plugin
 			case "eyeZoom":
 				clientThread.invoke(() ->
 				{
-					if (stateMachine.getState() == CameraStateMachine.CamState.EYE)
+					eyeZoom = config.eyeZoom();
+					if (stateMachine.getState() == CameraStateMachine.CamState.EYE && glide == null)
 					{
-						applyLiveZoom(config.eyeZoom());
+						applyEyeZoom();
 						zoomMeasureCountdown = 90; // log the resulting cam-to-eye
 					}
 				});

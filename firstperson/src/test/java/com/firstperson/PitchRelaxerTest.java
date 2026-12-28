@@ -119,6 +119,8 @@ public class PitchRelaxerTest
 		rig.pressToggleKey();
 		rig.pressEyeKey();
 		assertEquals(CameraStateMachine.CamState.EYE, rig.plugin.getCameraState());
+		rig.game.pitchTarget = 1500;
+		rig.frame();
 		rig.lookUpFor(120);
 		assertEquals(1, rig.game.pitchTarget);
 	}

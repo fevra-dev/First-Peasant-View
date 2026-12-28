@@ -62,6 +62,7 @@ class EyeCameraDriver
 
 	private final PitchFloor pitchFloor = new PitchFloor();
 	private int notedYaw = -1;
+	private double[] orbitFocus = new double[3];
 
 	@Inject
 	EyeCameraDriver(Client client)
@@ -119,7 +120,7 @@ class EyeCameraDriver
 
 	void observe(long nanos)
 	{
-		pitchFloor.observe(client.getCameraPitch(), nanos);
+		pitchFloor.observe(client.getCameraPitch(), client.getCameraPitchTarget(), nanos);
 	}
 
 	int easePitch(int wanted)
@@ -133,12 +134,34 @@ class EyeCameraDriver
 		pitchFloor.noteTarget(client.getCameraPitchTarget());
 	}
 
+	/** Remembers where the normal camera was looking, relative to the player. */
+	void beginGlide()
+	{
+		LocalPoint lp = client.getLocalPlayer().getLocalLocation();
+		orbitFocus = new double[] {
+			client.getCameraFocalPointX() - lp.getX(),
+			client.getCameraFocalPointY() - groundHeight(lp),
+			client.getCameraFocalPointZ() - lp.getY()
+		};
+	}
+
+	/** The normal camera takes over centred on the player, wherever it trailed when eye view began. */
+	void beginGlideOut()
+	{
+		orbitFocus = new double[] {0, orbitFocus[1], 0};
+	}
+
+	private int groundHeight(LocalPoint lp)
+	{
+		return Perspective.getTileHeight(client, lp, client.getTopLevelWorldView().getPlane());
+	}
+
 	/**
-	 * One EYE frame, just before it is drawn. Returns false when a competing focal-point writer
+	 * One EYE frame, just before it is drawn, at 0 (the normal camera) to 1 (the eyes). Returns false when a competing focal-point writer
 	 * is confirmed (the plugin then submits CONFLICT to the state
 	 * machine). Client thread only.
 	 */
-	boolean frame()
+	boolean frame(double progress)
 	{
 		Player local = client.getLocalPlayer();
 		if (local == null)
@@ -165,8 +188,7 @@ class EyeCameraDriver
 		}
 
 		LocalPoint lp = local.getLocalLocation();
-		int groundHeight = Perspective.getTileHeight(client, lp,
-			client.getTopLevelWorldView().getPlane());
+		int groundHeight = groundHeight(lp);
 		double eyeHeight = groundHeight - EYE_HEIGHT_UNITS;
 
 		int yaw = notedYaw < 0 ? client.getCameraYaw() : notedYaw;
@@ -178,6 +200,12 @@ class EyeCameraDriver
 		double facing = Math.toRadians((yaw * 360.0 / 16384.0) - 180.0);
 		double[] focal = eyeFocalPoint(lp.getX() - LEAN_BACK_UNITS * Math.sin(facing), eyeHeight,
 			lp.getY() + LEAN_BACK_UNITS * Math.cos(facing), yaw, zRate, horizFactor);
+
+		double[] orbit = {lp.getX() + orbitFocus[0], groundHeight + orbitFocus[1], lp.getY() + orbitFocus[2]};
+		for (int axis = 0; axis < focal.length; axis++)
+		{
+			focal[axis] = orbit[axis] + (focal[axis] - orbit[axis]) * progress;
+		}
 
 		lastWrittenX = (float) focal[0];
 		lastWrittenY = (float) focal[1];
