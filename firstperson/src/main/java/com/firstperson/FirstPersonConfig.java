@@ -39,7 +39,7 @@ public interface FirstPersonConfig extends Config
 	@ConfigItem(
 		keyName = "zoomCloseness",
 		name = "Closeness",
-		description = "How far in the orbit camera zooms. 512 is the vanilla default distance, 1034 the measured plateau knee — the engine stops honoring values past ~1200, so bigger numbers change nothing. Applies live; the camera-distance debug readout shows the effect. (Floor lowered to 512 after the sixth session: the old 896 minimum read as 'always zoomed in too far')"
+		description = "Field of view in the orbit view while Lock zoom is on: higher is narrower, lower is wider. 512 is the vanilla default. Applies live, or when you leave eye view"
 	)
 	default int zoomCloseness()
 	{
@@ -233,7 +233,7 @@ public interface FirstPersonConfig extends Config
 	@ConfigItem(
 		keyName = "eyeZoom",
 		name = "Eye view closeness",
-		description = "Zoom scalar used while in eye view. Eighth-session discovery: the free camera's orbit radius follows the zoom, so the eye placement only lands right at a matching zoom — around 250 felt best in play (512 already too close). Applies live while in eye view; [FPV] logs the measured cam-to-eye for calibration"
+		description = "Field of view in eye view: higher is narrower, lower is wider. Around 250 felt best in play. Applies live. Leaving eye view gives back your orbit zoom"
 	)
 	default int eyeZoom()
 	{
@@ -302,8 +302,8 @@ public interface FirstPersonConfig extends Config
 
 	@ConfigItem(
 		keyName = "arrowKeyLook",
-		name = "First-person arrow keys",
-		description = "Takes over the arrow keys with first-person convention: left looks left, up looks up. The engine's native arrows are orbit controls and read backwards in first person (Zoinkwiz's plugin ships the same inversion, default on). Pairs with the core Key Remapping plugin's WASD-to-arrows"
+		name = "Arrow keys: left looks left",
+		description = "On: left looks left and up looks up, in both views. Off: the game's own arrow keys, which circle the camera around you and feel reversed in first person. Works with the core Key Remapping plugin's WASD-to-arrows"
 	)
 	default boolean arrowKeyLook()
 	{

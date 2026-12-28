@@ -256,6 +256,9 @@ public class FirstPersonPlugin extends Plugin
 	private int defaultZoomSmall;
 	private int defaultZoomBig;
 
+	// The player's own orbit zoom, held while eye view borrows the zoom.
+	private int[] orbitZoom;
+
 	private WorldPoint aimTile;
 
 	private int overrideStreak;
@@ -629,8 +632,37 @@ public class FirstPersonPlugin extends Plugin
 		// -point cancellation only lands the camera at the eye at a
 		// matching zoom. Drive it to the configured value and schedule
 		// a cam-to-eye measurement for the calibration log.
+		orbitZoom = config.lockZoom() ? null : readOrbitZoom();
 		applyLiveZoom(config.eyeZoom());
 		zoomMeasureCountdown = 90;
+	}
+
+	private int[] readOrbitZoom()
+	{
+		return new int[] {
+			client.getVarcIntValue(VarClientID.CAMERA_ZOOM_SMALL_MAX),
+			client.getVarcIntValue(VarClientID.CAMERA_ZOOM_BIG_MAX),
+			client.getVarcIntValue(VarClientID.CAMERA_ZOOM_SMALL),
+			client.getVarcIntValue(VarClientID.CAMERA_ZOOM_BIG)
+		};
+	}
+
+	private void applyOrbitZoom()
+	{
+		if (config.lockZoom())
+		{
+			applyInnerZoom();
+		}
+		else if (orbitZoom != null)
+		{
+			client.setVarcIntValue(VarClientID.CAMERA_ZOOM_SMALL_MAX, orbitZoom[0]);
+			client.setVarcIntValue(VarClientID.CAMERA_ZOOM_BIG_MAX, orbitZoom[1]);
+			client.runScript(ScriptID.CAMERA_DO_ZOOM, orbitZoom[2], orbitZoom[3]);
+		}
+		else
+		{
+			restoreZoomDefaults();
+		}
 	}
 
 	/** Every EYE -> ORBIT path funnels here, whatever the trigger. */
@@ -642,13 +674,7 @@ public class FirstPersonPlugin extends Plugin
 		// Re-apply orbit zoom: EYE ignored the varcs (spec: zoom across
 		// states). Already on the client thread (frame driver), invoke
 		// runs synchronously; kept for the rare non-frame caller.
-		clientThread.invoke(() ->
-		{
-			if (config.lockZoom())
-			{
-				applyInnerZoom();
-			}
-		});
+		clientThread.invoke(this::applyOrbitZoom);
 		// The detector needs its usual grace after a mode flip.
 		overrideGraceFrames = OVERRIDE_GRACE_FRAMES;
 	}
@@ -1032,6 +1058,10 @@ public class FirstPersonPlugin extends Plugin
 			case "lockZoom":
 				clientThread.invoke(() ->
 				{
+					if (stateMachine.getState() == CameraStateMachine.CamState.EYE)
+					{
+						return; // orbit settings apply on the way out of eye view
+					}
 					// A manual closeness change wins over any in-flight
 					// combat-zoom easing.
 					combatZoomCurrent = -1;
