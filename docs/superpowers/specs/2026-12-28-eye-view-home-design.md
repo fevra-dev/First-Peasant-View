@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-28 · **Status:** Approved by the operator, 2026-12-28
 **Covers:** ideas 1 (glide) and 2 (stay in your eyes) from `docs/ideas/2026-12-28-first-person-feel.md`
-**Changes:** ADR-0002 rules 3 and 6, through a new ADR-0003
+**Changes:** ADR-0002 rules 3 and 6, through ADR-0003, accepted 2026-12-28. Sections 4 to 6 were corrected to match it the same day.
 
 Tags: `[measured]` came from the client on 2026-12-28 (`2026-12-28-eye-view-home-evidence/run.sh` repeats the camera numbers),
 `[operator]` is what the operator reported or decided, `[source]` was read in code or rules, `[assumed]` is not yet tested.
@@ -123,9 +123,13 @@ The engine draws with an angle it settles after our last chance to write, so the
 - The zoom is the smaller of two: the one that keeps the target the same size, and the largest that keeps its head in view. The target is
   whoever you are fighting; without one, assume 200 units away and 240 tall.
 - The 0.4 s click guard does not apply to a reach.
-- `[measured]` The target was clickable 170 to 213 ms after the key press in 14 of 17 reaches. The other three took 471 to 681 ms.
+- `3` never eats what you type. With a dialogue or amount box open it belongs to the game. With text in the chat line it types, except that in eye
+  view holding it for 300 ms still reaches.
+- `[measured]` Over rounds 4 and 5 there were 43 reaches. An NPC was clickable within 275 ms in 28, after 414 to 1924 ms in 12, and not within
+  3 seconds in 3. These times include aiming.
 - **While `3` is held, NPCs behind your eyes are not drawn or clickable,** apart from the one you are fighting and any that is targeting
   you. They stand between the camera and you, cover the target and steal the click. Other players are never hidden. This uses RuneLite's `RenderCallback.addEntity`, as the core Entity Hider does. `[operator]` Works, and holding `3` feels like holding `2`.
+  They come back after 10 seconds even if the key is still held; the reach goes on.
 - Your own character is not drawn during a glide or a reach, whatever *Hide own model* says. It would stand in front of the target. After
   a tap the setting applies again.
 - **The reach camera stays above the ground.** `[operator]` "a bit of the ground/hill is showing on certain angles". Sample the ground height
@@ -140,18 +144,21 @@ The engine draws with an angle it settles after our last chance to write, so the
   change: steering during a reach only pauses it. On returning to your eyes it is armed again for whoever you are fighting. Without this,
   every attack made by reaching would switch it off. `[operator]` Asked for this in round 5.
 - Turning the plugin on with `3` goes straight to eye view. Turning it on with `1` still lands in the normal camera.
-- A forced exit still lands in the normal camera and does not return by itself.
+- A forced exit still lands in the normal camera and does not return by itself. Standing on a boat is one, and eye view cannot be entered there: the
+  player's position is in the boat's own coordinates, so the eye would be placed wrongly `[assumed]`.
+- Eye view can be entered only while logged in.
 
 ### 6. Only looking and walking in eye view
 
 - In eye view a scene click passes only when the top option is `Walk here`. `Examine` and `Cancel` pass from the right-click menu. Any
-  other option on an NPC, player, object or ground item is swallowed, not clicked.
+  other option in the scene is swallowed, not clicked. The filter lists what may pass, in ADR-0003 rule 5, so a kind of action nobody has listed is
+  blocked. It also applies while the engine is still in mode 1 after leaving.
 - `[measured]` That filter is needed: for a moment after entering, the menu still holds `Attack` from the normal camera.
 - **Ground clicks are built with a switch,** *Click to walk in eye view*, default on. The game offers them itself, and a plugin on the
   Plugin Hub that uses the same camera leaves them alone, but no rule clearly allows them. If the RuneLite team says no, the switch and
   the clicks go, and walking is by minimap, which is interface and not the detached view.
 - The plugin's description does not advertise ground clicks in eye view. The operator asks the RuneLite team about them before
-  publishing.
+  publishing, along with `Examine` clicks, hiding NPCs in a reach, and remembering the look height. Whatever gets no yes is left out of the published build.
 
 ### 7. The minimap
 
@@ -176,20 +183,14 @@ Tried and rejected:
 ## Safety
 
 - ADR-0002 rule 4 stands: every exit restores mode 0 and reads it back.
-- Not being thrown out when attacked reverses finding 1 of the July grill. The answer now is that you can fight and walk in eye view, a
-  reach takes about 0.2 s, the vitals card shows your health, and the old setting is still there. The new grill must attack this.
+- Not being thrown out when attacked reverses finding 1 of the July grill. You can walk, eat and pray in eye view, a reach usually takes less than
+  a game tick, the vitals card shows your health, and the old setting is still there. Accepted in ADR-0003, finding 1.
 - Hiding NPCs ends when the key is released, when the window loses focus, and when the plugin turns off. A missed key release must not leave
   them hidden or leave the camera out.
 
 ## ADR-0003
 
-It supersedes ADR-0002 rule 6 and extends rule 3:
-
-- Eye view is the home state. Automatic exits are limited to cutscene, conflict and error, plus the two optional drops.
-- Entry from OFF goes to EYE when the player asks for it by key.
-- `FirstPersonPlugin` may write the pitch target during a glide.
-
-`grill-with-threat-model` runs on it before any product code.
+`adr/0003-eye-view-is-home.md` holds the binding rules. Where this design and the ADR differ, the ADR wins.
 
 ## Checks
 
@@ -199,8 +200,8 @@ It supersedes ADR-0002 rule 6 and extends rule 3:
 | Tap or hold, reversal, lost key release | State-machine table tests |
 | Zoom and look height survive a round trip | Extend `LookAndZoomFeelTest`. `leavingEyeViewGivesBackThePlayersOwnZoom` changes because zoom now eases; `lookingUpStopsAtTheEngineLimitUnlessRelaxed` changes because eye view always looks up to level |
 | Face opponent after a reach | Reach, steer, attack, release: it is armed. Steer in eye view: it gives way |
-| Clicks in eye view | One test per option type, with `Walk here` as the one that passes |
-| Hidden NPCs | Behind and held: hidden. Released, in front, your opponent, targeting you, or a player: shown |
+| Clicks in eye view | The expected answer for every `MenuAction`, written by hand; an unlisted one fails |
+| Hidden NPCs | Behind and held: hidden. Released, after 10 seconds, in front, your opponent, targeting you, or a player: shown |
 | Mode writes | Existing Semgrep rules, unchanged |
 | Settling | Simulated floor at 1024, 750 and 1: after the one frame needed to find the floor, the written target never drops below it, and steps never grow by more than rounding |
 | Reach above ground | Flat, rising and falling ground behind the player: the camera ends above it |

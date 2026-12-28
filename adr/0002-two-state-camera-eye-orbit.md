@@ -1,7 +1,7 @@
 # ADR-0002 — Two-state camera: EYE (mode 1) / ORBIT (mode 0), single writer
 
 **Status:** Accepted (grilled 2026-07-16, operator sign-off 2026-07-16) · **Date:** 2026-07-16
-**Supersedes:** — · **Superseded-by:** —
+**Supersedes:** — · **Superseded-by:** Rule 6 superseded by ADR-0003
 
 ## Context
 

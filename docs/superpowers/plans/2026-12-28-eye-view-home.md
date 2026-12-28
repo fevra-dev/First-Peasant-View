@@ -19,6 +19,7 @@ patch. The patch is reference only; do not apply it.
 - ADR-0002: `setCameraMode` only in `CameraStateMachine`; `setCameraFocalPoint*` only in `EyeCameraDriver`; yaw and pitch targets only in
   `AutoCameraWriter`, `FirstPersonLookHandler` and `FirstPersonPlugin`. Every exit restores mode 0 and reads it back.
 - Camera writes happen on the client thread. Key and mouse handlers only set flags.
+- ADR-0003 is binding and wins over this plan where they differ.
 - Nothing is ever clicked, sent or added to a menu for the player. Clicks are only let through or swallowed.
 - Never write another plugin's settings. No reflection in product code.
 - Units: 16384 per circle, 1024 = 22.5° down, 1 = level; 128 units = one tile. **Heights are negative upwards.**
@@ -74,7 +75,7 @@ Tests go in `firstperson/src/test/java/com/firstperson/`. `FakeClient.java` hold
 
 - [x] **Step 1:** Create the worktree and branch with superpowers:using-git-worktrees. Move in the untracked spec, its evidence folder and this
   plan, and commit them as `docs: design and plan for eye view as home`.
-- [ ] **Step 2:** Draft the ADR, status Proposed. It supersedes ADR-0002 rule 6 and extends rule 3. Decisions, one numbered rule each:
+- [x] **Step 2:** Draft the ADR, status Proposed. It supersedes ADR-0002 rule 6 and extends rule 3. Decisions, one numbered rule each:
   1. Eye view is the home state. The only automatic exits are cutscene, conflict, error and logout, plus the two optional drops (combat,
      click), both off by default.
   2. The player's own key may go from OFF straight to EYE. Turning on with the toggle key still lands in ORBIT.
@@ -82,11 +83,11 @@ Tests go in `firstperson/src/test/java/com/firstperson/`. `FakeClient.java` hold
      own look input always wins.
   4. In EYE, a click on an NPC, player, object, ground item or boat is swallowed. `Walk here` passes only while its setting is on.
   5. NPCs are hidden only while the reach key is physically held.
-- [ ] **Step 3:** Run `grill-with-threat-model` on it. Make it attack: being attacked no longer drops you out (this reverses finding 1 of the
+- [x] **Step 3:** Run `grill-with-threat-model` on it. Make it attack: being attacked no longer drops you out (this reverses finding 1 of the
   July grill); a lost key release; ground clicks in a detached camera against Jagex's guidelines; hidden NPCs as an unfair advantage or a
   danger. Record each finding and its answer in the ADR.
-- [ ] **Step 4:** Have one fresh-context reviewer with no stake check the ADR against the spec.
-- [ ] **Step 5: Stop.** The operator signs off. If the grill changes a rule, update the spec and the affected tasks first. Then set the
+- [x] **Step 4:** Have one fresh-context reviewer with no stake check the ADR against the spec.
+- [x] **Step 5: Stop.** The operator signs off. If the grill changes a rule, update the spec and the affected tasks first. Then set the
   status to Accepted, add "Rule 6 superseded by ADR-0003" to ADR-0002's `Superseded-by` line only, and commit.
 
 ---
@@ -201,26 +202,30 @@ final class EyeKey {                      // all methods synchronized: AWT write
 	boolean takePress();
 	Release takeRelease();
 	boolean isDown();
-	void clear();
+	void clear();                         // a press still held does nothing until released
 }
 // CameraStateMachine.CamEvent gains ACTIVATE_EYE (OFF -> EYE) and FORCED_EXIT (EYE -> ORBIT, treated as a stand-down)
 // FirstPersonPlugin: LongSupplier nanoClock = System::nanoTime;   package-private, replaced in tests
 ```
 
 - [ ] **Step 1:** Write the failing `EyeKeyTest`: released at 299 ms is `TAP`; at 300 ms is `HOLD`; at 100 ms after `clickLanded()` is `HOLD`;
-  each take returns its value once; `clear()` forgets a press.
+  each take returns its value once; after `clear()` repeated presses do nothing until a release or lost focus; repeated presses while held are one press.
 - [ ] **Step 2:** Write the failing `EyeViewFlowTest`, driving the real plugin with `FakeClient` and `nanoClock`:
   - `threeFromNormalPlayGoesToEyeView`: OFF, press: state EYE, camera mode 1. Pressing the toggle key from OFF: ORBIT.
-  - `typingThreeDoesNotChangeTheView`: no change when `VarClientID.MESLAYERMODE` is not 0 or the `VarClientID.CHATINPUT` string is not empty.
-    With both clear it does change.
+  - `typingThreeReachesTheGame`: one case per line of ADR-0003 rule 3, each checking the view and whether the key event was consumed. Dialogue or
+    amount box open: left to the game in every state. Chat text outside eye view: left to the game. Nothing open: consumed, view changes.
+  - `aReleaseIsAlwaysHandled`: press, a dialogue opens, release: the press still ends.
+  - `noEyeViewOnABoatOrLoggedOut`: from OFF and from ORBIT the press does nothing; stepping onto a boat in EYE gives ORBIT and mode 0.
   - `beingAttackedKeepsYouInEyeView`: with default settings, an NPC targeting you, a hitsplat, and you attacking all leave EYE. With *Drop
     eye view on combat* on, each one drops you.
   - `logoutLandsInTheNormalCamera`: `LOGIN_SCREEN` and `HOPPING` in EYE give ORBIT and mode 0. `LOADING` changes nothing.
   - `anErrorInAnEyeFrameLandsInTheNormalCamera`: make the fake throw from `getLocalPlayer` once in `onBeforeRender` and once in the frame
-    driver. Each gives ORBIT and mode 0, and the next press of `3` works.
+    driver, and once in the render callback. Each gives ORBIT and mode 0, and the next press of `3` works.
 - [ ] **Step 3:** Run them and watch them fail.
-- [ ] **Step 4:** Implement. Register the eye key in `startUp` and unregister it in `shutDown`, not in `setActive`. Check the chat values on
-  the client thread, when the press is taken. Default `autoDropOnCombat` and `autoDropOnClick` to `false`. For now a press in EYE leaves at
+- [ ] **Step 4:** Implement. Register the eye key in `startUp` and unregister it in `shutDown`, not in `setActive`. Use our own `KeyListener`: `HotkeyListener` consumes
+  every matching press and its typed character. Decide inside the key handler, before the game sees the key, reading chat and dialogue state as
+  `KeyRemappingPlugin.chatboxFocused`, `isDialogOpen` and `isOptionsDialogOpen` do. Each per-frame path catches its own errors and submits
+  `FORCED_EXIT`, and key handling runs before anything that can throw. Default `autoDropOnCombat` and `autoDropOnClick` to `false`. For now a press in EYE leaves at
   once, as today.
 - [ ] **Step 5:** Run the checks; commit `feat: eye view key works from normal play, combat no longer drops it`.
 
@@ -266,6 +271,8 @@ final class Glide {
 - [ ] **Step 4:** Implement. On entry build the glide from the current framing to eye zoom and remembered pitch. Each eye frame writes zoom,
   then `easePitch(glide pitch)`. After the glide, keep easing until the remembered pitch is reached or the target is not the one we last
   wrote. After the glide set both zoom maximums to 896 so scrolling works. For now a press in EYE glides out to the player's own framing.
+  During a glide, reach or ease `AutoCameraWriter` holds no pitch goal, and the indoor view, orbit guard and combat zoom do not run; afterwards they
+  start afresh (`indoorEngaged` and its streaks reset). Test it.
 - [ ] **Step 5:** `leavingEyeViewGivesBackThePlayersOwnZoom` now expects 128 on entry with default settings, and the player's own zoom and
   limits once the glide out is done.
 - [ ] **Step 6:** Run the checks; commit `feat: glide between the normal camera and eye view`.
@@ -325,12 +332,15 @@ double headFits = eyeZoom + Math.log(0.8 * viewportHeight / 2 * headDepth / Math
     the orbit guard.
   - `hidesOnlyNpcsBehindYouWhileHeld`: more than 64 units behind your facing is hidden. Shown: in front, your opponent, one targeting you,
     a player, any NPC after a tap or release, and any NPC with first person off.
+  - `hiddenNpcsComeBack`: one case per ending in ADR-0003 rule 6. After 10 seconds held they are drawn and the reach goes on.
+  - `holdingReachesWithTextInTheChatLine`: in EYE, 300 ms after the press the glide out starts; released sooner, the view does not change. The first
+    press goes to the game, repeats do not.
   - `ownModelIsHiddenWhileReaching`: hidden in the glides and held reach whatever *Hide own model* says; after a tap the setting decides.
 - [ ] **Step 4:** Implement. The target is `getInteracting()`, at least 100 units away; without one use 200 units and height 240. Focus height
   comes from the focal point captured on entry. The glide out goes from the current eye framing to pitch `max(400, eye pitch)` and the reach
   zoom, then submits `TOGGLE_EYE`. The ease after a tap is a `Glide` with equal `cameraUnits` lasting 150 ms, or none when *Glide* is Off,
   followed by the existing `applyOrbitZoom`. Save the player's own framing only on entry from OFF or from ORBIT with no reach or ease running.
-  `highestLook()` returns 400 during a reach. `hotkeyReleased` covers lost focus, because `HotkeyListener.focusLost` calls it.
+  `highestLook()` returns 400 during a reach. Our key listener treats `focusLost` as a release.
 - [ ] **Step 5:** Run the checks; commit `feat: hold the eye view key to reach out and click`.
 
 ---
@@ -361,7 +371,7 @@ horizontal distance behind the player and gives how far the ground there is abov
   steering up cannot go back under it); `edgeOfTheMapIsNotAHill`.
 - [ ] **Step 4:** Implement in the plugin with `Perspective.getTileHeight`. Outside the scene that method returns 0, which reads as a high
   hill, so treat those points as level with the player. During a reach `highestLook()` returns the clear pitch, and a target below it moves
-  up at 3000 units a second through `AutoCameraWriter.stepToward`.
+  up at 3000 units a second through `AutoCameraWriter.stepToward`, after the player's steering for that frame, and never down.
 - [ ] **Step 5:** Run the checks; commit `feat: keep the reach camera above the ground`.
 
 ---
@@ -389,17 +399,17 @@ horizontal distance behind the player and gives how far the ground there is abov
 `static boolean EyeClicks.passes(MenuAction action, boolean clickToWalk)`. Config `clickToWalkInEyeView()`, name "Click to walk in eye view",
 default `true`.
 
-- [ ] **Step 1:** Write the failing `EyeClicksTest` over **every** `MenuAction` value, so a new one is noticed:
-  - Swallowed: names containing `NPC`, `PLAYER`, `GAME_OBJECT`, `GROUND_ITEM` or `WORLD_ENTITY`, except those starting with `EXAMINE` or
-    `RUNELITE`; also `SET_HEADING`, which steers a boat.
-  - `WALK` follows the setting. Everything else passes, including `CANCEL`, `EXAMINE_*`, `CC_OP` and `WIDGET_*` on interfaces.
-  - Named cases, so the rule itself is checked: `NPC_SECOND_OPTION` swallowed, `EXAMINE_NPC` passes, `RUNELITE_PLAYER` passes, `CC_OP` passes.
-- [ ] **Step 2:** Implement `isSceneAction` with an explicit `EnumSet`, not name matching.
+- [ ] **Step 1:** Write the failing `EyeClicksTest`. Write the expected answer for **every** `MenuAction` value by hand in the test, from ADR-0003 rule 5; a value
+  missing from the test fails. In API 1.13.8 that is 75 values: 37 pass (`WALK` by the setting) and 38 are swallowed, including `UNKNOWN`.
+- [ ] **Step 2:** Implement `passes` with an explicit `EnumSet` of what may pass, not name matching. `isSceneAction` covers the swallowed values and `WALK`.
 - [ ] **Step 3:** Write the failing flow tests: in EYE, `MenuOptionClicked` with an attack is consumed and `Walk here` is not; with the setting
-  off `Walk here` is consumed; in ORBIT and in a held reach nothing is consumed. `aLandedClickMakesAShortPressAReach`: press `3`, click an NPC at
+  off `Walk here` is consumed; in ORBIT and in a held reach nothing is consumed; in ORBIT
+  with the engine still in mode 1 the attack is consumed; during the glide out `Walk here` is too. `aLandedClickMakesAShortPressAReach`: press `3`, click an NPC at
   200 ms, release at 250 ms: back to the eyes. Without the click you stay out.
 - [ ] **Step 4:** Implement in an `onMenuOptionClicked` subscriber, which calls `EyeKey.clickLanded()` for a scene action in ORBIT. Do not add, change or trigger menu entries.
-- [ ] **Step 5:** Run the checks; commit `feat: swallow scene clicks other than walking in eye view`.
+- [ ] **Step 5:** Add `firstperson/semgrep/adr-0003-no-sent-actions.yaml` as ADR-0003's enforcement table describes it. Show it failing on a scratch file with one
+  call and one method reference of each kind, and passing on `src/main`.
+- [ ] **Step 6:** Run the checks; commit `feat: swallow scene clicks other than walking in eye view`.
 
 ---
 
@@ -408,6 +418,8 @@ default `true`.
 - [ ] **Step 1:** Update `firstperson/SETTINGS.md`: *Glide*, *Click to walk in eye view*, the new defaults, tap and hold, *Relax pitch* (its
   entry is out of date), and the minimap staying put until you hold or tap `3`. Update the config descriptions that name old behaviour, the
   `README.md` file list, and the writer list text in the Semgrep rule. The plugin description must not advertise ground clicks in eye view.
+  Correct the claim in `SETTINGS.md`, *Toggle key* and *Hold to look* that these keys also type into chat, and say in the reach key's description
+  that NPCs behind you are hidden for up to 10 seconds.
 - [ ] **Step 2:** Mutation check with `~/Apps/WORKFLOW/scripts/mutate.sh`, each with its control: remove the floor rule; let
   `NPC_SECOND_OPTION` pass; skip the mode restore on `FORCED_EXIT`; keep hiding NPCs after release. A test must fail for each.
 - [ ] **Step 3: The operator tests in the client.** Set *Eye view closeness* to 128 once first, because RuneLite keeps your old saved value.
@@ -420,7 +432,10 @@ default `true`.
 | Hold `3`, attack, release | Smooth both ways; you end up facing the monster |
 | Hold `3` with a hill behind you, and turn | No view under the ground |
 | Tap `3`, then `3` again | Your own zoom, then the same look height as before |
-| Type a message with a 3 in it; enter an amount with a 3 | The view does not change |
+| Type a message with a 3 in the middle; enter an amount with a 3; pick dialogue option 3 | The view does not change and the 3 arrives |
+| Type a letter in chat in eye view, then hold `3` | The camera still leans out |
+| Key Remapping with *Remap F-keys* on, press `3` | Note what happens; the source did not settle it |
+| Board a boat in eye view | Lands in the normal camera |
 | Alt-tab while holding `3` | Back in your eyes, NPCs all visible |
 | Teleport and hop worlds in eye view | Teleport keeps eye view; a hop lands in the normal camera |
 | Turn *Click to walk in eye view* off | Ground clicks do nothing; the minimap still walks you |
@@ -430,8 +445,9 @@ default `true`.
   measure is wrong. Stop and report it.
 - [ ] **Step 4:** One fresh-context reviewer over the whole branch, against the spec and ADR-0003, then `/code-review`, then `/attack` on the
   click filter and exit paths. Fix what is real.
-- [ ] **Step 5:** Draft two messages for the operator to post: one asking RuneLite whether `Walk here` clicks in camera mode 1 are allowed on
-  the Plugin Hub, and one idea for RuneLite's GitHub Discussions about the minimap centre not following in mode 1.
+- [ ] **Step 5:** Draft two messages for the operator to post: one asking RuneLite whether these are allowed on the Plugin Hub: `Walk here` and
+  `Examine` clicks in camera mode 1, hiding NPCs behind you while reaching, and remembering the look height (their rejected list has "Presets for
+  Camera yaw/pitch/position"). Nothing is published until each has a yes or is removed (ADR-0003 rule 7). The other: an idea for RuneLite's GitHub Discussions about the minimap centre not following in mode 1.
 - [ ] **Step 6:** Update `PICKUP.md` and `LESSONS.md`. Ask before pushing, opening the PR, and removing the spike worktree and branch.
 
 ## Coverage
