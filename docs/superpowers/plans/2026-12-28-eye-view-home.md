@@ -252,8 +252,8 @@ Eye zoom 235, *Relax pitch* off, *Lock zoom* off. Source: the client log of 16:3
   same giant fits at eye zoom 128, where things are drawn 25% smaller (from the fitted scale). A saved 235 overrides the new default.
 - `[operator]` Liked the sizes of the giant rat in both views, in two pairs of screenshots. The rat was 20 to 30% larger in the normal camera. The
   Hill Giant was about half its eye view size there. Compare both when tuning Task 5's reach zoom.
-- `[operator]` Asked whether players standing in front of an NPC could be hidden (another player covered Death in the normal camera). ADR-0003
-  rule 6 says players are never hidden, so this needs a new decision and a yes from RuneLite. Not in this plan.
+- `[operator]` Asked whether players standing in front of an NPC could be hidden (another player covered Death in the normal camera), then
+  decided the same day to add it as an optional setting after Task 5. See Task 5b.
 
 ---
 
@@ -368,6 +368,25 @@ double headFits = eyeZoom + Math.log(0.8 * viewportHeight / 2 * headDepth / Math
   followed by the existing `applyOrbitZoom`. Save the player's own framing only on entry from OFF or from ORBIT with no reach or ease running.
   `highestLook()` returns 400 during a reach. Our key listener treats `focusLost` as a release.
 - [ ] **Step 5:** Run the checks; commit `feat: hold the eye view key to reach out and click`.
+
+---
+
+### Task 5b: Optionally hide players in the way while `3` is held
+
+`[operator]` 2026-12-28: "We'll definitely add an optional toggle anyways for after task 5 where we can hide players between camera and you only
+while 3 is held."
+
+**Decided:** a setting; only players between the camera and you; only while `3` is held.
+**Proposed, for the operator to confirm at sign-off:** off by default; never where players can attack each other; a player targeting you, or whom you
+are fighting, is always drawn; the same endings and 10-second limit as hidden NPCs.
+
+- [ ] **Step 1:** ADR-0003 rule 6 says "Players are never hidden", and an accepted ADR's text is left alone. Draft a new ADR that supersedes that
+  sentence only, from the template. Run `grill-with-threat-model` on it. Make it attack: a hidden player who attacks you, how the plugin knows
+  that players can attack each other here, and a player standing on your own tile, who is not behind you by Task 5's 64-unit test but was the case
+  that prompted this.
+- [ ] **Step 2: Stop.** The operator signs off before any code.
+- [ ] **Step 3:** Write the steps for the tests and the build from the accepted ADR. Reuse Task 5's NPC hiding; do not write a second one.
+- [ ] **Step 4:** Add it to the questions for RuneLite in Task 9, step 5. Without a yes it is left out of the published build.
 
 ---
 
