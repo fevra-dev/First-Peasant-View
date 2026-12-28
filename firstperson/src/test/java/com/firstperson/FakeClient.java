@@ -5,6 +5,7 @@ import java.util.HashMap;
 import java.util.Map;
 import net.runelite.api.Actor;
 import net.runelite.api.Client;
+import net.runelite.api.GameState;
 import net.runelite.api.Player;
 import net.runelite.api.Point;
 import net.runelite.api.WorldView;
@@ -28,6 +29,7 @@ class FakeClient
 	float focalHeight;
 	float focalNorth;
 	int cameraMode;
+	boolean pitchRelaxed;
 	Actor opponent;
 
 	final Player player = proxy(Player.class, (name, args) ->
@@ -70,6 +72,8 @@ class FakeClient
 			case "getCameraPitch": return drawnPitch;
 			case "getCameraPitchTarget": return pitchTarget;
 			case "setCameraPitchTarget": pitchTarget = (Integer) args[0]; return null;
+			case "setCameraPitchRelaxerEnabled": pitchRelaxed = (Boolean) args[0]; return null;
+			case "getGameState": return GameState.LOGGED_IN;
 			case "getViewportWidth": return CENTER_X * 2;
 			case "getViewportHeight": return CENTER_Y * 2;
 			case "getMouseCanvasPosition": return new Point(mouseX, mouseY);

@@ -163,12 +163,12 @@ int easeTowards(int wanted)
 
 ### Task 2: Looking up is ready before you need it
 
-**Files:** Create `PitchRelaxerTest.java`. Modify `FirstPersonPlugin.java`, `FirstPersonLookHandler.java`.
+**Files:** Create `PitchRelaxerTest.java`, `PluginRig.java`. Modify `FirstPersonPlugin.java`, `FirstPersonLookHandler.java`.
 
 **Interfaces, produced:** `int FirstPersonPlugin.highestLook()`, the lowest pitch number the look keys may write. 1 in eye view; 1 when
 *Relax pitch* is on; otherwise 1024.
 
-- [ ] **Step 1:** Write the failing tests:
+- [x] **Step 1:** Write the failing tests:
   - `relaxerIsOnFromPluginStartToPluginStop`: on after `startUp`, still on after switching first person on and off, and after changing
     *Relax pitch*.
   - `stoppingGivesBackTheCameraPluginsChoice`: after `shutDown` it is on only when the Camera plugin is enabled and its
@@ -177,13 +177,16 @@ int easeTowards(int wanted)
   - `normalCameraStillStopsAtTheOldLimit`: with *Relax pitch* off, look input in the normal camera stops at 1024, and activating with the
     toggle key writes 1024, not 300. If the player has already dragged to 500, steering does not jump to 1024.
   - `eyeViewLooksUpToLevel`: with *Relax pitch* off, look input in eye view reaches 1.
-- [ ] **Step 2:** Run them and watch them fail.
-- [ ] **Step 3:** Implement. The Camera plugin counts as enabled only when `runelite.cameraplugin` is `true`; it is off by default
+- [x] **Step 2:** Run them and watch them fail.
+- [x] **Step 3:** Implement. The Camera plugin counts as enabled only when `runelite.cameraplugin` is `true`; it is off by default
   (`CameraPlugin.java:71`). Read both values through
   `ConfigManager`. Re-apply with `clientThread.invokeLater`, so it runs after the Camera plugin's own handler. The look handler clamps at
   `min(highestLook(), current target)`. Remove the relaxer calls from `setActive` and the `relaxPitch` case.
-- [ ] **Step 4:** Rewrite `lookingUpStopsAtTheEngineLimitUnlessRelaxed` only if its fake needs it. Its meaning, for the normal camera, stays.
-- [ ] **Step 5:** Run the checks; commit `feat: keep the pitch limit low while the plugin is enabled`.
+  Built with one addition. RuneLite calls subscribers of equal priority in class-name order, so ours ran before the Camera plugin's and
+  `invokeLater` could still lose the race. `onConfigChanged` now has priority -1. `PluginRig` runs the real plugin beside the real Camera
+  plugin on RuneLite's own event bus and settings store; use it for `EyeViewFlowTest`.
+- [x] **Step 4:** Rewrite `lookingUpStopsAtTheEngineLimitUnlessRelaxed` only if its fake needs it. Its meaning, for the normal camera, stays.
+- [x] **Step 5:** Run the checks; commit `feat: keep the pitch limit low while the plugin is enabled`.
 
 ---
 

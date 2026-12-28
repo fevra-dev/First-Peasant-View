@@ -44,6 +44,7 @@ public class LookAndZoomFeelTest
 		set(plugin, "client", client);
 		set(plugin, "config", config);
 		set(plugin, "clientThread", construct(ClientThread.class));
+		set(plugin, "stateMachine", new CameraStateMachine(client));
 		set(plugin, "eyeDriver", new EyeCameraDriver(client));
 		set(plugin, "autoWriter", new AutoCameraWriter(client));
 		set(plugin, "orbitGuard", construct(OrbitGuard.class));

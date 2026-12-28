@@ -22,6 +22,7 @@ import net.runelite.client.callback.RenderCallbackManager;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.events.ConfigChanged;
+import net.runelite.client.events.PluginChanged;
 import net.runelite.client.input.KeyManager;
 import net.runelite.client.input.MouseManager;
 import net.runelite.client.plugins.Plugin;
@@ -186,6 +187,10 @@ public class FirstPersonPlugin extends Plugin
 	// band the operator's favorite screenshots actually used (115-623),
 	// biased flat: a near-horizon "looking forward" entry.
 	private static final int FIRST_PERSON_PITCH_TARGET = 300;
+	private static final int LEVEL_PITCH = 1;
+	private static final int UNRELAXED_HIGHEST_LOOK = 1024;
+
+	private static final float AFTER_THE_CAMERA_PLUGIN = -1;
 
 	// The face-opponent turn (rate, done-threshold, hijack yield) lives
 	// in AutoCameraWriter now — the single automated target writer
@@ -196,6 +201,9 @@ public class FirstPersonPlugin extends Plugin
 
 	@Inject
 	private ClientThread clientThread;
+
+	@Inject
+	private ConfigManager configManager;
 
 	@Inject
 	private FirstPersonConfig config;
@@ -248,6 +256,7 @@ public class FirstPersonPlugin extends Plugin
 	@Inject
 	private FirstPersonMouseHandler mouseHandler;
 
+	private volatile boolean pluginEnabled;
 	private boolean active;
 
 	private int defaultZoomSmallMin;
@@ -898,6 +907,8 @@ public class FirstPersonPlugin extends Plugin
 		overlayManager.add(compassOverlay);
 		overlayManager.add(vitalsOverlay);
 		overlayManager.add(debugOverlay);
+		pluginEnabled = true;
+		clientThread.invoke(this::applyPitchRelaxer);
 		active = false;
 		aimTile = null;
 	}
@@ -906,12 +917,32 @@ public class FirstPersonPlugin extends Plugin
 	protected void shutDown()
 	{
 		setActive(false);
+		pluginEnabled = false;
+		clientThread.invoke(this::applyPitchRelaxer);
 		keyManager.unregisterKeyListener(toggleListener);
 		overlayManager.remove(overlay);
 		overlayManager.remove(compassOverlay);
 		overlayManager.remove(vitalsOverlay);
 		overlayManager.remove(debugOverlay);
 		aimTile = null;
+	}
+
+	private void applyPitchRelaxer()
+	{
+		client.setCameraPitchRelaxerEnabled(pluginEnabled || cameraPluginRelaxesPitch());
+	}
+
+	private boolean cameraPluginRelaxesPitch()
+	{
+		return Boolean.parseBoolean(configManager.getConfiguration("runelite", "cameraplugin"))
+			&& Boolean.parseBoolean(configManager.getConfiguration("zoom", "relaxCameraPitch"));
+	}
+
+	/** The lowest pitch number, so the highest view, that steering may reach. */
+	int highestLook()
+	{
+		boolean eyeView = stateMachine.getState() == CameraStateMachine.CamState.EYE;
+		return eyeView || config.relaxPitch() ? LEVEL_PITCH : UNRELAXED_HIGHEST_LOOK;
 	}
 
 	private void setActive(boolean newActive)
@@ -950,10 +981,6 @@ public class FirstPersonPlugin extends Plugin
 					captureZoomDefaults();
 					zoomDefaultsCaptured = true;
 				}
-				if (config.relaxPitch())
-				{
-					client.setCameraPitchRelaxerEnabled(true);
-				}
 				if (config.lockZoom())
 				{
 					applyInnerZoom();
@@ -968,7 +995,7 @@ public class FirstPersonPlugin extends Plugin
 				// Enter first person: level the view toward the horizon.
 				// One write, native smoothing animates the transition, and
 				// the player keeps full pitch control afterwards.
-				client.setCameraPitchTarget(FIRST_PERSON_PITCH_TARGET);
+				client.setCameraPitchTarget(Math.max(FIRST_PERSON_PITCH_TARGET, highestLook()));
 			});
 		}
 		else
@@ -1000,7 +1027,6 @@ public class FirstPersonPlugin extends Plugin
 				// path retry until read-back confirms.
 				stateMachine.submit(CameraStateMachine.CamEvent.DEACTIVATE, System.currentTimeMillis());
 				stateMachine.tryRestore();
-				client.setCameraPitchRelaxerEnabled(false);
 				restoreZoomDefaults();
 				// Full deactivation ends the capture epoch.
 				zoomDefaultsCaptured = false;
@@ -1078,9 +1104,14 @@ public class FirstPersonPlugin extends Plugin
 	 * time, which is also the honest way to feel out where the engine
 	 * stops honoring higher values.
 	 */
-	@Subscribe
+	@Subscribe(priority = AFTER_THE_CAMERA_PLUGIN)
 	public void onConfigChanged(ConfigChanged event)
 	{
+		if ("zoom".equals(event.getGroup()))
+		{
+			clientThread.invokeLater(this::applyPitchRelaxer);
+			return;
+		}
 		if (!"firstperson".equals(event.getGroup()) || !active)
 		{
 			return;
@@ -1111,9 +1142,6 @@ public class FirstPersonPlugin extends Plugin
 					}
 				});
 				break;
-			case "relaxPitch":
-				clientThread.invoke(() -> client.setCameraPitchRelaxerEnabled(config.relaxPitch()));
-				break;
 			case "eyeZoom":
 				clientThread.invoke(() ->
 				{
@@ -1127,6 +1155,12 @@ public class FirstPersonPlugin extends Plugin
 			default:
 				break;
 		}
+	}
+
+	@Subscribe
+	public void onPluginChanged(PluginChanged event)
+	{
+		clientThread.invokeLater(this::applyPitchRelaxer);
 	}
 
 	/**

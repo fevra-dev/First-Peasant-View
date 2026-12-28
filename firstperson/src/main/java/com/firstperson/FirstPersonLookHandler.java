@@ -83,10 +83,6 @@ class FirstPersonLookHandler implements Runnable, KeyListener
 	// reused here since it's a confirmed, working real-world value, not derived
 	// independently.
 	private static final int MAX_PITCH_TARGET = 4096;
-	// Without the pitch relaxer the engine holds pitch at 1024 (measured
-	// 2026-12-28). Targets below it get pushed back every tick, which
-	// shakes the eye view.
-	private static final int UNRELAXED_MIN_PITCH = 1024;
 
 	// JAU14 units per second at full cursor deflection and max sensitivity
 	// (config value 10). 8192 JAU14/sec = 180 degrees/sec, a moderate-fast
@@ -249,8 +245,9 @@ class FirstPersonLookHandler implements Runnable, KeyListener
 		pitchRemainder = wanted - whole;
 		if (whole != 0)
 		{
-			int highestLook = config.relaxPitch() ? 0 : UNRELAXED_MIN_PITCH;
-			client.setCameraPitchTarget(clamp(client.getCameraPitchTarget() + whole, highestLook, MAX_PITCH_TARGET));
+			int target = client.getCameraPitchTarget();
+			int highest = Math.min(plugin.highestLook(), target);
+			client.setCameraPitchTarget(clamp(target + whole, highest, MAX_PITCH_TARGET));
 		}
 	}
 
