@@ -271,14 +271,19 @@ public class FirstPersonMathTest
 	static final int S_OFF = 0, S_ORBIT = 1, S_EYE = 2;
 	static final int E_ACTIVATE = 0, E_DEACTIVATE = 1, E_TOGGLE_EYE = 2,
 		E_COMBAT = 3, E_SCENE_CLICK = 4, E_CUTSCENE = 5, E_CONFLICT = 6,
-		E_AUTO_RETURN = 7;
+		E_AUTO_RETURN = 7, E_ACTIVATE_EYE = 8, E_FORCED_EXIT = 9;
 
 	static int nextState(int state, int event)
 	{
 		switch (state)
 		{
 			case S_OFF:
-				return event == E_ACTIVATE ? S_ORBIT : S_OFF; // activation lands ORBIT, always
+				switch (event)
+				{
+					case E_ACTIVATE: return S_ORBIT;
+					case E_ACTIVATE_EYE: return S_EYE;
+					default: return S_OFF;
+				}
 			case S_ORBIT:
 				switch (event)
 				{
@@ -296,6 +301,7 @@ public class FirstPersonMathTest
 					case E_SCENE_CLICK: return S_ORBIT;
 					case E_CUTSCENE: return S_ORBIT;
 					case E_CONFLICT: return S_ORBIT;
+					case E_FORCED_EXIT: return S_ORBIT;
 					default: return S_EYE;
 				}
 			default:
@@ -342,6 +348,8 @@ public class FirstPersonMathTest
 	{
 		int[][] expect = {
 			{S_OFF, E_ACTIVATE, S_ORBIT},
+			{S_OFF, E_ACTIVATE_EYE, S_EYE},
+			{S_OFF, E_FORCED_EXIT, S_OFF},
 			{S_OFF, E_TOGGLE_EYE, S_OFF},
 			{S_OFF, E_COMBAT, S_OFF},
 			{S_OFF, E_DEACTIVATE, S_OFF},
@@ -353,6 +361,8 @@ public class FirstPersonMathTest
 			{S_ORBIT, E_CUTSCENE, S_ORBIT},
 			{S_ORBIT, E_CONFLICT, S_ORBIT},
 			{S_ORBIT, E_ACTIVATE, S_ORBIT},
+			{S_ORBIT, E_ACTIVATE_EYE, S_ORBIT},
+			{S_ORBIT, E_FORCED_EXIT, S_ORBIT},
 			{S_EYE, E_DEACTIVATE, S_OFF},
 			{S_EYE, E_TOGGLE_EYE, S_ORBIT},
 			{S_EYE, E_COMBAT, S_ORBIT},
@@ -361,13 +371,15 @@ public class FirstPersonMathTest
 			{S_EYE, E_CONFLICT, S_ORBIT},
 			{S_EYE, E_AUTO_RETURN, S_EYE},
 			{S_EYE, E_ACTIVATE, S_EYE},
+			{S_EYE, E_ACTIVATE_EYE, S_EYE},
+			{S_EYE, E_FORCED_EXIT, S_ORBIT},
 		};
 		for (int[] row : expect)
 		{
 			int got = nextState(row[0], row[1]);
 			ok(got == row[2], "stateMachine: (" + row[0] + "," + row[1] + ")->" + row[2], "got " + got);
 		}
-		// Activation can never land in EYE from anywhere (spec: ORBIT-first).
+		// The toggle key never lands in EYE (ADR-0003 rule 2).
 		for (int s = 0; s <= 2; s++)
 		{
 			ok(nextState(s, E_ACTIVATE) != S_EYE || s == S_EYE,

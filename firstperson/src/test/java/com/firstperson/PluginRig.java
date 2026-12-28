@@ -1,5 +1,7 @@
 package com.firstperson;
 
+import static org.junit.Assert.assertEquals;
+
 import com.google.inject.AbstractModule;
 import com.google.inject.Guice;
 import com.google.inject.Injector;
@@ -12,8 +14,13 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.concurrent.ScheduledExecutorService;
 import net.runelite.api.Client;
+import net.runelite.api.GameState;
+import net.runelite.api.Renderable;
 import net.runelite.api.events.BeforeRender;
+import net.runelite.api.events.FocusChanged;
+import net.runelite.api.events.GameStateChanged;
 import net.runelite.client.callback.ClientThread;
+import net.runelite.client.callback.RenderCallbackManager;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.config.Keybind;
 import net.runelite.client.config.RuneLiteConfig;
@@ -31,7 +38,7 @@ import net.runelite.client.ui.overlay.tooltip.TooltipManager;
 class PluginRig
 {
 	private static final int TOGGLE_KEY = KeyEvent.VK_F7;
-	private static final int EYE_KEY = KeyEvent.VK_F8;
+	private static final int EYE_KEY = KeyEvent.VK_3;
 	private static final ScheduledExecutorService IDLE_EXECUTOR = FakeClient.proxy(ScheduledExecutorService.class, (name, args) -> null);
 
 	final FakeClient game = new FakeClient();
@@ -43,9 +50,11 @@ class PluginRig
 	final CameraPlugin cameraPlugin = new CameraPlugin();
 	private final ConfigManager settings;
 	private final Injector injector;
+	private long nanos = 1_000_000_000;
 
 	PluginRig() throws Exception
 	{
+		plugin.nanoClock = () -> nanos;
 		settings = settingsStore();
 		set("firstperson", "toggleKey", new Keybind(TOGGLE_KEY, 0));
 		set("firstperson", "eyeViewKey", new Keybind(EYE_KEY, 0));
@@ -123,28 +132,86 @@ class PluginRig
 		runClientThread();
 	}
 
-	void pressToggleKey() throws Exception
+	void pressToggleKey()
 	{
-		press(TOGGLE_KEY);
+		keys().processKeyPressed(keyEvent(KeyEvent.KEY_PRESSED, TOGGLE_KEY, KeyEvent.CHAR_UNDEFINED));
+		keys().processKeyReleased(keyEvent(KeyEvent.KEY_RELEASED, TOGGLE_KEY, KeyEvent.CHAR_UNDEFINED));
+		clientTurn();
 	}
 
-	void pressEyeKey() throws Exception
+	void pressEyeKey()
 	{
-		press(EYE_KEY);
+		eyeKeyDown();
+		eyeKeyUp();
 	}
 
-	private void press(int keyCode) throws Exception
+	/** One press, or one repeat while held. Answers whether the game got it. */
+	boolean eyeKeyDown()
 	{
-		KeyManager keys = injector.getInstance(KeyManager.class);
-		keys.processKeyPressed(keyEvent(KeyEvent.KEY_PRESSED, keyCode));
-		keys.processKeyReleased(keyEvent(KeyEvent.KEY_RELEASED, keyCode));
+		KeyEvent pressed = keyEvent(KeyEvent.KEY_PRESSED, EYE_KEY, '3');
+		KeyEvent typed = typed('3');
+		keys().processKeyPressed(pressed);
+		keys().processKeyTyped(typed);
+		assertEquals("the press and its character go the same way", pressed.isConsumed(), typed.isConsumed());
+		clientTurn();
+		return !pressed.isConsumed();
+	}
+
+	void eyeKeyUp()
+	{
+		keys().processKeyReleased(keyEvent(KeyEvent.KEY_RELEASED, EYE_KEY, '3'));
+		clientTurn();
+	}
+
+	boolean typeReachesGame(char character)
+	{
+		KeyEvent typed = typed(character);
+		keys().processKeyTyped(typed);
+		return !typed.isConsumed();
+	}
+
+	void loseFocus()
+	{
+		FocusChanged event = new FocusChanged();
+		event.setFocused(false);
+		eventBus.post(event);
+		clientTurn();
+	}
+
+	void enter(GameState state)
+	{
+		game.gameState = state;
+		GameStateChanged event = new GameStateChanged();
+		event.setGameState(state);
+		eventBus.post(event);
+		clientTurn();
+	}
+
+	void passMs(long ms)
+	{
+		nanos += ms * 1_000_000;
+		clientTurn();
+	}
+
+	private void clientTurn()
+	{
 		runClientThread();
 		frame();
 	}
 
-	private static KeyEvent keyEvent(int id, int keyCode)
+	private KeyManager keys()
 	{
-		return new KeyEvent(new Container(), id, 0, 0, keyCode, KeyEvent.CHAR_UNDEFINED)
+		return injector.getInstance(KeyManager.class);
+	}
+
+	private static KeyEvent typed(char character)
+	{
+		return new KeyEvent(new Container(), KeyEvent.KEY_TYPED, 0, 0, KeyEvent.VK_UNDEFINED, character);
+	}
+
+	private static KeyEvent keyEvent(int id, int keyCode, char character)
+	{
+		return new KeyEvent(new Container(), id, 0, 0, keyCode, character)
 		{
 			@Override
 			public int getExtendedKeyCode()
@@ -182,8 +249,23 @@ class PluginRig
 
 	void frame()
 	{
+		beforeRender();
+		drawComplete();
+	}
+
+	void beforeRender()
+	{
 		game.drawnPitch = game.pitchTarget;
 		eventBus.post(new BeforeRender());
+	}
+
+	boolean draws(Renderable entity)
+	{
+		return injector.getInstance(RenderCallbackManager.class).addEntity(entity, false);
+	}
+
+	void drawComplete()
+	{
 		injector.getInstance(DrawManager.class).processDrawComplete(() -> null);
 	}
 

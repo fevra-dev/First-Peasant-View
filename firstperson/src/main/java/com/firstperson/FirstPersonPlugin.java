@@ -1,6 +1,7 @@
 package com.firstperson;
 
 import com.google.inject.Provides;
+import java.util.function.LongSupplier;
 import javax.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.Actor;
@@ -38,11 +39,12 @@ import net.runelite.client.util.HotkeyListener;
  *   correction. EYE (mode 1) is true eye-level placement via
  *   EyeCameraDriver's focal-point cancellation; the engine treats it
  *   as a spectator camera (no NPC/object clicks — the documented
- *   Zoinkwiz limitation), so combat, scene clicks, cutscenes, and
- *   competing-writer conflicts all auto-drop back to ORBIT through
- *   CameraStateMachine, the sole owner of setCameraMode. Activation
- *   always lands ORBIT; every exit path runs the verified mode-0
- *   restore.
+ *   Zoinkwiz limitation). Cutscenes, competing writers, errors, logout
+ *   and boats drop back to ORBIT, and so do combat and scene clicks if
+ *   the player asks for it (ADR-0003 rule 1), all through
+ *   CameraStateMachine, the sole owner of setCameraMode. The toggle key
+ *   lands ORBIT, the eye view key lands EYE (ADR-0003); every exit path
+ *   runs the verified mode-0 restore.
  * - does not remap any mouse button for camera drag. The official Camera
  *   plugin already owns that (setCameraMouseButtonMask), no reason to
  *   duplicate it. Run this alongside Camera, not instead of it.
@@ -256,8 +258,14 @@ public class FirstPersonPlugin extends Plugin
 	@Inject
 	private FirstPersonMouseHandler mouseHandler;
 
+	@Inject
+	private EyeKeyListener eyeKeyListener;
+
+	LongSupplier nanoClock = System::nanoTime;
+	final EyeKey eyeKey = new EyeKey();
+
 	private volatile boolean pluginEnabled;
-	private boolean active;
+	private volatile boolean active;
 
 	private int defaultZoomSmallMin;
 	private int defaultZoomSmallMax;
@@ -285,7 +293,8 @@ public class FirstPersonPlugin extends Plugin
 	// Cross-thread flags: written on AWT (mouse/hotkey), read+cleared on
 	// the client thread by the frame driver (ADR-0002 rule 5).
 	private volatile boolean pendingClickDrop;
-	private volatile boolean pendingEyeToggle;
+
+	private volatile boolean eyeFrameFailed;
 
 	// Set on every EYE -> ORBIT drop; the settle window and the
 	// click-guard read it. Client-thread written, AWT read.
@@ -349,6 +358,76 @@ public class FirstPersonPlugin extends Plugin
 	private final Runnable overrideTracker = () ->
 	{
 		long nowMs = System.currentTimeMillis();
+		try
+		{
+			handleEyeKey(nowMs);
+			runFrame(nowMs);
+		}
+		catch (RuntimeException ex)
+		{
+			eyeFrameFailed(ex);
+		}
+		if (eyeFrameFailed)
+		{
+			eyeFrameFailed = false;
+			dropToOrbit(CameraStateMachine.CamEvent.FORCED_EXIT, nowMs, false);
+		}
+	};
+
+	/** RuneLite logs and swallows what a frame listener throws, which would leave the player in a broken eye view. */
+	void eyeFrameFailed(RuntimeException ex)
+	{
+		if (!eyeFrameFailed)
+		{
+			log.warn("[FPV] frame failed in {}", stateMachine.getState(), ex);
+		}
+		eyeFrameFailed = true;
+	}
+
+	long nowForKeysMs()
+	{
+		return nanoClock.getAsLong() / 1_000_000;
+	}
+
+	private void handleEyeKey(long nowMs)
+	{
+		if (!eyeKey.takePress() && !eyeKey.takeHeldPress(nowForKeysMs()))
+		{
+			return;
+		}
+		if (stateMachine.getState() != CameraStateMachine.CamState.EYE && !canEnterEyeView())
+		{
+			return;
+		}
+		if (active)
+		{
+			toggleEyeState(nowMs);
+		}
+		else
+		{
+			activate(CameraStateMachine.CamEvent.ACTIVATE_EYE);
+		}
+	}
+
+	private boolean canEnterEyeView()
+	{
+		return client.getGameState() == GameState.LOGGED_IN && client.getLocalPlayer() != null && !isAboard();
+	}
+
+	/** On a boat the player's position is in the boat's own coordinates, where the eye cannot be placed yet. */
+	private boolean isAboard()
+	{
+		Player local = client.getLocalPlayer();
+		return local != null && !local.getWorldView().isTopLevel();
+	}
+
+	private void runFrame(long nowMs)
+	{
+		stateMachine.tryRestore(); // no-op unless a restore is pending
+		if (!active)
+		{
+			return;
+		}
 
 		if (zoomMeasureCountdown > 0 && --zoomMeasureCountdown == 0)
 		{
@@ -357,26 +436,15 @@ public class FirstPersonPlugin extends Plugin
 				: "closeness " + config.zoomCloseness());
 		}
 
-		stateMachine.tryRestore(); // no-op unless a restore is pending
-
 		// Per-frame widget-bounds cache for the AWT-side mouse handler
 		// (widget lookups are client-thread-only; the handler reads the
 		// cached rectangle — at worst one frame stale).
 		cachedMinimapBounds = findMinimapBounds();
 
-		// Consume AWT-side requests on the client thread.
-		if (pendingEyeToggle)
-		{
-			pendingEyeToggle = false;
-			toggleEyeState(nowMs);
-		}
 		if (pendingClickDrop)
 		{
 			pendingClickDrop = false;
-			if (stateMachine.getState() == CameraStateMachine.CamState.EYE)
-			{
-				dropToOrbit(CameraStateMachine.CamEvent.SCENE_CLICK, nowMs, false);
-			}
+			dropToOrbit(CameraStateMachine.CamEvent.SCENE_CLICK, nowMs, false);
 		}
 
 		switch (stateMachine.getState())
@@ -392,25 +460,29 @@ public class FirstPersonPlugin extends Plugin
 		}
 
 		runOverrideDetector();
-	};
+	}
 
 	private void runEyeFrame(long nowMs)
 	{
+		if (isAboard())
+		{
+			dropToOrbit(CameraStateMachine.CamEvent.FORCED_EXIT, nowMs, false);
+			return;
+		}
 		if (!stateMachine.eyeFrame(nowMs))
 		{
 			// Engine reset burst: the state machine already submitted
 			// CUTSCENE and moved to ORBIT; finish the drop bookkeeping.
-			onDroppedFromEye(false);
+			onThrownOutOfEye(false);
 			return;
 		}
 		if (focalPointFought)
 		{
 			log.info("[FPV] competing focal-point writer detected - standing down to ORBIT");
-			stateMachine.submit(CameraStateMachine.CamEvent.CONFLICT, nowMs);
-			onDroppedFromEye(false);
+			dropToOrbit(CameraStateMachine.CamEvent.CONFLICT, nowMs, false);
 			return;
 		}
-		eyeDriver.observe(System.nanoTime());
+		eyeDriver.observe(nanoClock.getAsLong());
 		easeEyePitch();
 		eyeDriver.noteTargets();
 	}
@@ -432,9 +504,20 @@ public class FirstPersonPlugin extends Plugin
 	@Subscribe
 	public void onBeforeRender(BeforeRender event)
 	{
-		if (stateMachine.getState() == CameraStateMachine.CamState.EYE && !eyeDriver.frame())
+		if (stateMachine.getState() != CameraStateMachine.CamState.EYE)
 		{
-			focalPointFought = true;
+			return;
+		}
+		try
+		{
+			if (!isAboard() && !eyeDriver.frame())
+			{
+				focalPointFought = true;
+			}
+		}
+		catch (RuntimeException ex)
+		{
+			eyeFrameFailed(ex);
 		}
 	}
 
@@ -478,7 +561,7 @@ public class FirstPersonPlugin extends Plugin
 			else if (nowMs - combatQuietSinceMs >= AUTO_RETURN_LINGER_MS)
 			{
 				combatDropArmed = false;
-				if (stateMachine.submit(CameraStateMachine.CamEvent.AUTO_RETURN, nowMs)
+				if (canEnterEyeView() && stateMachine.submit(CameraStateMachine.CamEvent.AUTO_RETURN, nowMs)
 					== CameraStateMachine.CamState.EYE)
 				{
 					onEnteredEye();
@@ -651,10 +734,17 @@ public class FirstPersonPlugin extends Plugin
 
 	private void dropToOrbit(CameraStateMachine.CamEvent event, long nowMs, boolean combatTriggered)
 	{
-		if (stateMachine.submit(event, nowMs) != CameraStateMachine.CamState.ORBIT)
+		if (stateMachine.getState() != CameraStateMachine.CamState.EYE
+			|| stateMachine.submit(event, nowMs) != CameraStateMachine.CamState.ORBIT)
 		{
 			return;
 		}
+		onThrownOutOfEye(combatTriggered);
+	}
+
+	private void onThrownOutOfEye(boolean combatTriggered)
+	{
+		eyeKey.clear();
 		onDroppedFromEye(combatTriggered);
 	}
 
@@ -714,12 +804,12 @@ public class FirstPersonPlugin extends Plugin
 		settleUntilMs = System.currentTimeMillis() + FirstPersonMouseHandler.SETTLE_MS;
 		combatDropArmed = combatTriggered;
 		combatQuietSinceMs = 0;
+		// The detector needs its usual grace after a mode flip.
+		overrideGraceFrames = OVERRIDE_GRACE_FRAMES;
 		// Re-apply orbit zoom: EYE ignored the varcs (spec: zoom across
 		// states). Already on the client thread (frame driver), invoke
 		// runs synchronously; kept for the rare non-frame caller.
 		clientThread.invoke(this::applyOrbitZoom);
-		// The detector needs its usual grace after a mode flip.
-		overrideGraceFrames = OVERRIDE_GRACE_FRAMES;
 	}
 
 	// Minimap bounds cache: client thread writes each frame, AWT reads.
@@ -853,7 +943,7 @@ public class FirstPersonPlugin extends Plugin
 		@Override
 		public void hotkeyPressed()
 		{
-			setActive(!active);
+			clientThread.invoke(FirstPersonPlugin.this::toggleActive);
 		}
 	};
 
@@ -882,17 +972,6 @@ public class FirstPersonPlugin extends Plugin
 		}
 	};
 
-	private final HotkeyListener eyeKeyListener = new HotkeyListener(() -> config.eyeViewKey())
-	{
-		@Override
-		public void hotkeyPressed()
-		{
-			// AWT thread: flag only; the frame driver transitions on the
-			// client thread (ADR-0002 rule 5).
-			pendingEyeToggle = true;
-		}
-	};
-
 	@Provides
 	FirstPersonConfig provideConfig(ConfigManager configManager)
 	{
@@ -903,23 +982,30 @@ public class FirstPersonPlugin extends Plugin
 	protected void startUp()
 	{
 		keyManager.registerKeyListener(toggleListener);
+		keyManager.registerKeyListener(eyeKeyListener);
+		drawManager.registerEveryFrameListener(lookHandler);
+		drawManager.registerEveryFrameListener(overrideTracker);
 		overlayManager.add(overlay);
 		overlayManager.add(compassOverlay);
 		overlayManager.add(vitalsOverlay);
 		overlayManager.add(debugOverlay);
 		pluginEnabled = true;
 		clientThread.invoke(this::applyPitchRelaxer);
-		active = false;
 		aimTile = null;
 	}
 
 	@Override
 	protected void shutDown()
 	{
-		setActive(false);
+		clientThread.invoke(this::deactivate);
 		pluginEnabled = false;
 		clientThread.invoke(this::applyPitchRelaxer);
 		keyManager.unregisterKeyListener(toggleListener);
+		keyManager.unregisterKeyListener(eyeKeyListener);
+		eyeKeyListener.focusLost();
+		eyeKey.clear();
+		drawManager.unregisterEveryFrameListener(lookHandler);
+		drawManager.unregisterEveryFrameListener(overrideTracker);
 		overlayManager.remove(overlay);
 		overlayManager.remove(compassOverlay);
 		overlayManager.remove(vitalsOverlay);
@@ -945,93 +1031,90 @@ public class FirstPersonPlugin extends Plugin
 		return eyeView || config.relaxPitch() ? LEVEL_PITCH : UNRELAXED_HIGHEST_LOOK;
 	}
 
-	private void setActive(boolean newActive)
+	private void toggleActive()
 	{
-		if (newActive == active)
-		{
-			return;
-		}
-		active = newActive;
-
 		if (active)
 		{
-			// Listener/callback registration is thread-safe harness state;
-			// everything that touches game state runs on the client thread
-			// (HotkeyListener fires on the AWT event thread, and runScript
-			// in particular must not run off-thread).
-			keyManager.registerKeyListener(lookKeyListener);
-			keyManager.registerKeyListener(eyeKeyListener);
-			keyManager.registerKeyListener(lookHandler); // arrow-key look
-			mouseManager.registerMouseListener(mouseHandler);
-			drawManager.registerEveryFrameListener(lookHandler);
-			drawManager.registerEveryFrameListener(overrideTracker);
-			renderCallbackManager.register(renderCallback);
-			overrideStreak = 0;
-			cameraOverridden = false;
-			overrideGraceFrames = OVERRIDE_GRACE_FRAMES;
-
-			clientThread.invoke(() ->
-			{
-				// Activation lands ORBIT, always (spec: ORBIT-first).
-				stateMachine.submit(CameraStateMachine.CamEvent.ACTIVATE, System.currentTimeMillis());
-				// Capture-once per activation epoch (grill finding #10):
-				// EYE <-> ORBIT re-applies zoom but never re-captures.
-				if (!zoomDefaultsCaptured)
-				{
-					captureZoomDefaults();
-					zoomDefaultsCaptured = true;
-				}
-				if (config.lockZoom())
-				{
-					applyInnerZoom();
-				}
-				// Sync camera targets to actual before writing our own.
-				// Found in-client: until the player first moves the camera,
-				// the target vars can hold stale values arbitrarily far
-				// from actual, which the override detector would read as a
-				// permanent cutscene (silently disabling hide-own-model,
-				// the aim tile, and hold-to-look — all three at once).
-				client.setCameraYawTarget(client.getCameraYaw());
-				// Enter first person: level the view toward the horizon.
-				// One write, native smoothing animates the transition, and
-				// the player keeps full pitch control afterwards.
-				client.setCameraPitchTarget(Math.max(FIRST_PERSON_PITCH_TARGET, highestLook()));
-			});
+			deactivate();
 		}
 		else
 		{
-			keyManager.unregisterKeyListener(lookKeyListener);
-			keyManager.unregisterKeyListener(eyeKeyListener);
-			keyManager.unregisterKeyListener(lookHandler);
-			lookHandler.clearArrows();
-			mouseManager.unregisterMouseListener(mouseHandler);
-			drawManager.unregisterEveryFrameListener(lookHandler);
-			drawManager.unregisterEveryFrameListener(overrideTracker);
-			renderCallbackManager.unregister(renderCallback);
-			lookHandler.setLookHeld(false);
-			cameraOverridden = false;
-			aimTile = null;
-			autoWriter.reset();
-			pendingClickDrop = false;
-			pendingEyeToggle = false;
-			combatDropArmed = false;
-			combatZoomCurrent = -1;
-			indoorEngaged = false;
-			underRoofStreak = 0;
-			outdoorStreak = 0;
-
-			clientThread.invoke(() ->
-			{
-				// DEACTIVATE forces the verified mode-0 restore first
-				// (ADR-0002 rule 4); the LOGGED_IN safety net and this
-				// path retry until read-back confirms.
-				stateMachine.submit(CameraStateMachine.CamEvent.DEACTIVATE, System.currentTimeMillis());
-				stateMachine.tryRestore();
-				restoreZoomDefaults();
-				// Full deactivation ends the capture epoch.
-				zoomDefaultsCaptured = false;
-			});
+			activate(CameraStateMachine.CamEvent.ACTIVATE);
 		}
+	}
+
+	private void activate(CameraStateMachine.CamEvent how)
+	{
+		// Capture-once per activation epoch (grill finding #10):
+		// EYE <-> ORBIT re-applies zoom but never re-captures.
+		if (!zoomDefaultsCaptured)
+		{
+			captureZoomDefaults();
+			zoomDefaultsCaptured = true;
+		}
+		// Sync camera targets to actual before writing our own.
+		// Found in-client: until the player first moves the camera,
+		// the target vars can hold stale values arbitrarily far
+		// from actual, which the override detector would read as a
+		// permanent cutscene (silently disabling hide-own-model,
+		// the aim tile, and hold-to-look — all three at once).
+		client.setCameraYawTarget(client.getCameraYaw());
+
+		active = true;
+		keyManager.registerKeyListener(lookKeyListener);
+		keyManager.registerKeyListener(lookHandler); // arrow-key look
+		mouseManager.registerMouseListener(mouseHandler);
+		renderCallbackManager.register(renderCallback);
+		overrideStreak = 0;
+		cameraOverridden = false;
+		overrideGraceFrames = OVERRIDE_GRACE_FRAMES;
+
+		CameraStateMachine.CamState view = stateMachine.submit(how, System.currentTimeMillis());
+		// Enter first person: level the view toward the horizon.
+		// One write, native smoothing animates the transition, and
+		// the player keeps full pitch control afterwards.
+		client.setCameraPitchTarget(Math.max(FIRST_PERSON_PITCH_TARGET, highestLook()));
+		if (view == CameraStateMachine.CamState.EYE)
+		{
+			onEnteredEye();
+		}
+		else if (config.lockZoom())
+		{
+			applyInnerZoom();
+		}
+	}
+
+	private void deactivate()
+	{
+		if (!active)
+		{
+			return;
+		}
+		active = false;
+		keyManager.unregisterKeyListener(lookKeyListener);
+		keyManager.unregisterKeyListener(lookHandler);
+		lookHandler.clearArrows();
+		mouseManager.unregisterMouseListener(mouseHandler);
+		renderCallbackManager.unregister(renderCallback);
+		lookHandler.setLookHeld(false);
+		eyeKey.clear();
+		cameraOverridden = false;
+		aimTile = null;
+		autoWriter.reset();
+		pendingClickDrop = false;
+		combatDropArmed = false;
+		combatZoomCurrent = -1;
+		indoorEngaged = false;
+		underRoofStreak = 0;
+		outdoorStreak = 0;
+
+		// DEACTIVATE forces the verified mode-0 restore first
+		// (ADR-0002 rule 4); the LOGGED_IN safety net and the frame
+		// driver retry until read-back confirms.
+		stateMachine.submit(CameraStateMachine.CamEvent.DEACTIVATE, System.currentTimeMillis());
+		restoreZoomDefaults();
+		// Full deactivation ends the capture epoch.
+		zoomDefaultsCaptured = false;
 	}
 
 	private void captureZoomDefaults()
@@ -1087,6 +1170,10 @@ public class FirstPersonPlugin extends Plugin
 		if (event.getGameState() != GameState.LOGGED_IN)
 		{
 			aimTile = null;
+			if (event.getGameState() == GameState.LOGIN_SCREEN || event.getGameState() == GameState.HOPPING)
+			{
+				dropToOrbit(CameraStateMachine.CamEvent.FORCED_EXIT, System.currentTimeMillis(), false);
+			}
 			return;
 		}
 		// Safety net (grill finding #5, ADR-0002 rule 4): never leave the
@@ -1166,9 +1253,8 @@ public class FirstPersonPlugin extends Plugin
 	/**
 	 * Combat wiring, both directions (grill finding #1). Outgoing
 	 * engagement arms the face-opponent turn (now driven by
-	 * AutoCameraWriter) and, in EYE, drops to ORBIT. Incoming targeting
-	 * also drops — being attacked must never leave you in the
-	 * non-interactive camera.
+	 * AutoCameraWriter). With the combat drop on, either direction also
+	 * leaves EYE (ADR-0003 rule 1).
 	 */
 	@Subscribe
 	public void onInteractingChanged(InteractingChanged event)
@@ -1187,8 +1273,7 @@ public class FirstPersonPlugin extends Plugin
 		// Outgoing: we engaged something combat-worthy.
 		if (event.getSource() == local && isCombatWorthy(event.getTarget()))
 		{
-			if (config.autoDropOnCombat()
-				&& stateMachine.getState() == CameraStateMachine.CamState.EYE)
+			if (config.autoDropOnCombat())
 			{
 				dropToOrbit(CameraStateMachine.CamEvent.COMBAT, nowMs, true);
 			}
@@ -1202,8 +1287,7 @@ public class FirstPersonPlugin extends Plugin
 
 		// Incoming: something combat-worthy targeted us.
 		if (event.getTarget() == local && isCombatWorthy(event.getSource())
-			&& config.autoDropOnCombat()
-			&& stateMachine.getState() == CameraStateMachine.CamState.EYE)
+			&& config.autoDropOnCombat())
 		{
 			dropToOrbit(CameraStateMachine.CamEvent.COMBAT, nowMs, true);
 		}
@@ -1226,8 +1310,7 @@ public class FirstPersonPlugin extends Plugin
 		long nowMs = System.currentTimeMillis();
 		recordOwnHit(event.getHitsplat().getAmount(), nowMs);
 
-		if (config.autoDropOnCombat()
-			&& stateMachine.getState() == CameraStateMachine.CamState.EYE)
+		if (config.autoDropOnCombat())
 		{
 			dropToOrbit(CameraStateMachine.CamEvent.COMBAT, nowMs, true);
 		}

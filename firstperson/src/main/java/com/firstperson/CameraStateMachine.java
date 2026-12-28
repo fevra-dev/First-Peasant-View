@@ -27,8 +27,8 @@ class CameraStateMachine
 
 	enum CamEvent
 	{
-		ACTIVATE, DEACTIVATE, TOGGLE_EYE, COMBAT, SCENE_CLICK,
-		CUTSCENE, CONFLICT, AUTO_RETURN
+		ACTIVATE, ACTIVATE_EYE, DEACTIVATE, TOGGLE_EYE, COMBAT, SCENE_CLICK,
+		CUTSCENE, CONFLICT, FORCED_EXIT, AUTO_RETURN
 	}
 
 	// Governor constants, mirrored in the test suite.
@@ -43,7 +43,7 @@ class CameraStateMachine
 
 	private final Client client;
 
-	private CamState state = CamState.OFF;
+	private volatile CamState state = CamState.OFF;
 	private boolean restorePending;
 
 	// Governor state.
@@ -77,9 +77,12 @@ class CameraStateMachine
 		switch (s)
 		{
 			case OFF:
-				// Activation lands ORBIT, always — never straight into
-				// the non-interactive state (spec: ORBIT-first).
-				return e == CamEvent.ACTIVATE ? CamState.ORBIT : CamState.OFF;
+				switch (e)
+				{
+					case ACTIVATE: return CamState.ORBIT;
+					case ACTIVATE_EYE: return CamState.EYE;
+					default: return CamState.OFF;
+				}
 			case ORBIT:
 				switch (e)
 				{
@@ -97,6 +100,7 @@ class CameraStateMachine
 					case SCENE_CLICK: return CamState.ORBIT;
 					case CUTSCENE: return CamState.ORBIT;
 					case CONFLICT: return CamState.ORBIT;
+					case FORCED_EXIT: return CamState.ORBIT;
 					default: return CamState.EYE;
 				}
 			default:
@@ -104,11 +108,14 @@ class CameraStateMachine
 		}
 	}
 
-	private static boolean isAuto(CamEvent e)
+	private static boolean isStandDown(CamEvent e)
 	{
-		return e == CamEvent.COMBAT || e == CamEvent.SCENE_CLICK
-			|| e == CamEvent.AUTO_RETURN || e == CamEvent.CUTSCENE
-			|| e == CamEvent.CONFLICT;
+		return e == CamEvent.CUTSCENE || e == CamEvent.CONFLICT || e == CamEvent.FORCED_EXIT;
+	}
+
+	private static boolean isPlayersOwn(CamEvent e)
+	{
+		return e == CamEvent.TOGGLE_EYE || e == CamEvent.ACTIVATE || e == CamEvent.ACTIVATE_EYE || e == CamEvent.DEACTIVATE;
 	}
 
 	private boolean govAllowsAuto(long nowMs)
@@ -149,13 +156,13 @@ class CameraStateMachine
 	/**
 	 * Submit an event. Client thread only. Returns the state after the
 	 * event (unchanged if governor-blocked or a no-op transition).
-	 * Cutscene/conflict stand-downs bypass the budget — safety
+	 * Stand-downs bypass the budget — safety
 	 * transitions always run — but start the cooldown gating re-entry.
 	 */
 	CamState submit(CamEvent e, long nowMs)
 	{
-		boolean standDown = e == CamEvent.CUTSCENE || e == CamEvent.CONFLICT;
-		if (isAuto(e) && !standDown && !govAllowsAuto(nowMs))
+		boolean standDown = isStandDown(e);
+		if (!isPlayersOwn(e) && !standDown && !govAllowsAuto(nowMs))
 		{
 			return state;
 		}
@@ -166,7 +173,7 @@ class CameraStateMachine
 			return state;
 		}
 
-		if (e == CamEvent.TOGGLE_EYE || e == CamEvent.ACTIVATE || e == CamEvent.DEACTIVATE)
+		if (isPlayersOwn(e))
 		{
 			// The player's explicit gesture resets the governor.
 			govCooldownUntil = 0;

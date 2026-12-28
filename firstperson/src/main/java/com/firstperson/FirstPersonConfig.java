@@ -257,7 +257,7 @@ public interface FirstPersonConfig extends Config
 	)
 	default boolean autoDropOnCombat()
 	{
-		return true;
+		return false;
 	}
 
 	@ConfigItem(
@@ -267,7 +267,7 @@ public interface FirstPersonConfig extends Config
 	)
 	default boolean autoDropOnClick()
 	{
-		return true;
+		return false;
 	}
 
 	@ConfigItem(

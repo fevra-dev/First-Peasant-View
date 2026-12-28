@@ -107,6 +107,19 @@ class FirstPersonRenderCallback implements RenderCallback
 	@Override
 	public boolean addEntity(Renderable renderable, boolean ui)
 	{
+		try
+		{
+			return shouldDraw(renderable);
+		}
+		catch (RuntimeException ex)
+		{
+			plugin.eyeFrameFailed(ex);
+			return true;
+		}
+	}
+
+	private boolean shouldDraw(Renderable renderable)
+	{
 		// ui distinguishes 2D overhead elements (nameplate, hitpoints bar)
 		// from the 3D model itself. Deliberately not distinguished here,
 		// same outcome either way: there's no strong reason to want your

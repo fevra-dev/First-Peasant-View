@@ -144,6 +144,18 @@ class FirstPersonLookHandler implements Runnable, KeyListener
 	@Override
 	public void run()
 	{
+		try
+		{
+			steer();
+		}
+		catch (RuntimeException ex)
+		{
+			plugin.eyeFrameFailed(ex);
+		}
+	}
+
+	private void steer()
+	{
 		boolean arrowsActive = config.arrowKeyLook() && (arrowLeft || arrowRight || arrowUp || arrowDown);
 		if (!plugin.isActive() || plugin.isCameraOverridden() || (!lookHeld && !arrowsActive))
 		{
