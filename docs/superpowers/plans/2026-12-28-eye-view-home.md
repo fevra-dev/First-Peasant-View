@@ -241,6 +241,22 @@ final class EyeKey {                      // all methods synchronized: AWT write
 
 ---
 
+### Field notes: the operator played Tasks 1 to 3, 2026-12-28
+
+Eye zoom 235, *Relax pitch* off, *Lock zoom* off. Source: the client log of 16:35 to 16:47 and nine screenshots. Sizes are read off the screenshots.
+
+- `[measured]` 42 view changes, all from the player's keys. No automatic exit and no failed frame. `3` works with the chat box collapsed.
+- `[operator]` "when going back into 3 again the head is cut off until i look up again" (Hill Giant). `[measured]` Eye view starts at the
+  normal camera's tilt: 2 s after entering, the pitch was between 1 and 1581. The remembered look height in Task 4 is the fix.
+- That will not always be enough. In the cut-off screenshot the pitch had been 91 three seconds earlier, and 1 is the limit. `[assumed]` The
+  same giant fits at eye zoom 128, where things are drawn 25% smaller (from the fitted scale). A saved 235 overrides the new default.
+- `[operator]` Liked the sizes of the giant rat in both views, in two pairs of screenshots. The rat was 20 to 30% larger in the normal camera. The
+  Hill Giant was about half its eye view size there. Compare both when tuning Task 5's reach zoom.
+- `[operator]` Asked whether players standing in front of an NPC could be hidden (another player covered Death in the normal camera). ADR-0003
+  rule 6 says players are never hidden, so this needs a new decision and a yes from RuneLite. Not in this plan.
+
+---
+
 ### Task 4: The glide
 
 **Files:** Create `Glide.java`, `Framing.java`, `GlideSpeed.java`, `GlideTest.java`. Modify `EyeCameraDriver.java`, `FirstPersonPlugin.java`,
