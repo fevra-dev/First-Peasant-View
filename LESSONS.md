@@ -2,6 +2,17 @@
 
 Newest first. Terms marked * are in the glossary at the bottom.
 
+## 3. Two checks that cover for each other look tested when neither is (2026-12-28, task 3 of the eye view plan)
+
+**What happened.** The eye view key must be left to the game while a dialogue is open. The code looks for that in several places in the game's
+interface. The test opened a dialogue by setting two of them at once. It passed, and it still passed with either one of the two checks deleted.
+
+**Why it was dangerous.** The list of checks looked fully tested. Someone could have removed one as redundant with every test still green, and
+a `3` typed into that kind of box would have moved the camera instead.
+
+**What to do.** Set one signal per test case. To find cases like this, delete each check in turn and see whether a test fails. Doing that for 32
+rules in this change found four that no test was watching.
+
 ## 2. A test can steer something the plugin is not using (2026-12-28, 29a47dd)
 
 **What happened.** The new test helper, `PluginRig`, builds the real plugin. To simulate looking around, it asked the injector* for the

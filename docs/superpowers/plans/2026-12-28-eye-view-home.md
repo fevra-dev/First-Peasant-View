@@ -59,6 +59,7 @@ The spec does not mention these, and each could bite a player. The task that own
 | `PitchFloor.java` (new) | Predicts the pitch the engine will draw; keeps our target above its floor |
 | `Glide.java`, `Framing.java`, `GlideSpeed.java` (new) | Where the camera is between two framings at a given time |
 | `EyeKey.java` (new) | Turns presses and releases of `3` into tap or hold |
+| `EyeKeyListener.java` (new) | Decides whether a press of `3` is ours or belongs to what is being typed |
 | `ReachFraming.java` (new) | Zoom and tilt for the reach camera |
 | `EyeClicks.java` (new) | Which clicks may pass in eye view |
 | `EyeCameraDriver.java` | Places the eye, using `PitchFloor` and a glide progress |
@@ -209,13 +210,17 @@ final class EyeKey {                      // all methods synchronized: AWT write
 	boolean isDown();
 	void clear();                         // a press still held does nothing until released
 }
+// Added while building, for text in the chat line (ADR-0003 rule 3):
+//   EyeKey.pressedIntoChat(nowMs) and boolean takeHeldPress(nowMs), true once that press has lasted TAP_MS
+// EyeKeyListener (new file): decides who owns a press as it goes down, and calls EyeKey
+// FirstPersonPlugin.eyeFrameFailed(ex): any per-frame path reports here; the frame driver then submits FORCED_EXIT
 // CameraStateMachine.CamEvent gains ACTIVATE_EYE (OFF -> EYE) and FORCED_EXIT (EYE -> ORBIT, treated as a stand-down)
 // FirstPersonPlugin: LongSupplier nanoClock = System::nanoTime;   package-private, replaced in tests
 ```
 
-- [ ] **Step 1:** Write the failing `EyeKeyTest`: released at 299 ms is `TAP`; at 300 ms is `HOLD`; at 100 ms after `clickLanded()` is `HOLD`;
+- [x] **Step 1:** Write the failing `EyeKeyTest`: released at 299 ms is `TAP`; at 300 ms is `HOLD`; at 100 ms after `clickLanded()` is `HOLD`;
   each take returns its value once; after `clear()` repeated presses do nothing until a release or lost focus; repeated presses while held are one press.
-- [ ] **Step 2:** Write the failing `EyeViewFlowTest`, driving the real plugin with `FakeClient` and `nanoClock`:
+- [x] **Step 2:** Write the failing `EyeViewFlowTest`, driving the real plugin with `FakeClient` and `nanoClock`:
   - `threeFromNormalPlayGoesToEyeView`: OFF, press: state EYE, camera mode 1. Pressing the toggle key from OFF: ORBIT.
   - `typingThreeReachesTheGame`: one case per line of ADR-0003 rule 3, each checking the view and whether the key event was consumed. Dialogue or
     amount box open: left to the game in every state. Chat text outside eye view: left to the game. Nothing open: consumed, view changes.
@@ -226,13 +231,13 @@ final class EyeKey {                      // all methods synchronized: AWT write
   - `logoutLandsInTheNormalCamera`: `LOGIN_SCREEN` and `HOPPING` in EYE give ORBIT and mode 0. `LOADING` changes nothing.
   - `anErrorInAnEyeFrameLandsInTheNormalCamera`: make the fake throw from `getLocalPlayer` once in `onBeforeRender` and once in the frame
     driver, and once in the render callback. Each gives ORBIT and mode 0, and the next press of `3` works.
-- [ ] **Step 3:** Run them and watch them fail.
-- [ ] **Step 4:** Implement. Register the eye key in `startUp` and unregister it in `shutDown`, not in `setActive`. Use our own `KeyListener`: `HotkeyListener` consumes
+- [x] **Step 3:** Run them and watch them fail.
+- [x] **Step 4:** Implement. Register the eye key in `startUp` and unregister it in `shutDown`, not in `setActive`. Use our own `KeyListener`: `HotkeyListener` consumes
   every matching press and its typed character. Decide inside the key handler, before the game sees the key, reading chat and dialogue state as
   `KeyRemappingPlugin.chatboxFocused`, `isDialogOpen` and `isOptionsDialogOpen` do. Each per-frame path catches its own errors and submits
   `FORCED_EXIT`, and key handling runs before anything that can throw. Default `autoDropOnCombat` and `autoDropOnClick` to `false`. For now a press in EYE leaves at
   once, as today.
-- [ ] **Step 5:** Run the checks; commit `feat: eye view key works from normal play, combat no longer drops it`.
+- [x] **Step 5:** Run the checks; commit `feat: eye view key works from normal play, combat no longer drops it`.
 
 ---
 
@@ -439,6 +444,7 @@ default `true`.
 | Tap `3`, then `3` again | Your own zoom, then the same look height as before |
 | Type a message with a 3 in the middle; enter an amount with a 3; pick dialogue option 3 | The view does not change and the 3 arrives |
 | Type a letter in chat in eye view, then hold `3` | The camera still leans out |
+| Collapse the chat box (resizable mode), press `3` | The view changes. If it does not, the collapsed chat reads as an open dialogue |
 | Key Remapping with *Remap F-keys* on, press `3` | Note what happens; the source did not settle it |
 | Board a boat in eye view | Lands in the normal camera |
 | Alt-tab while holding `3` | Back in your eyes, NPCs all visible |
