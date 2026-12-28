@@ -316,6 +316,20 @@ final class Glide {
 
 ---
 
+### Field notes: the operator played Task 4, 2026-12-28
+
+Eye zoom 128, *Glide* Slow, *Lock zoom* off, *Relax pitch* off, *Face opponent* on. Source: the client log from 17:28, six screenshots.
+
+- `[operator]` Turning left and right with the arrow keys is "kinda breathing/glitching", "not too bad tho", in the normal camera.
+  `[measured]` One cause, found on the real plugin with a scripted client: in a fight, *Face opponent* turned the view back against the arrow
+  keys, because it gave way only to the look key. One backward jerk per fight at 30 and 50 fps, and a steady pull at 100. Fixed; see
+  `FaceOpponentTest`. `[assumed]` If it still breathes outside a fight, the next suspect is uneven ground raising the camera's tilt as it
+  swings round. Record tilt and distance per frame in the normal camera before changing anything.
+- `[operator]` Asked to pick up items by clicking in eye view. ADR-0003 rule 5 stays: taking an item is world interaction in a detached
+  camera. Reaching covers it, so Task 8 must test that a click on a ground item makes a short press a reach.
+
+---
+
 ### Task 5: Hold `3` to reach, tap to stay out
 
 **Files:** Create `ReachFraming.java`, `ReachFramingTest.java`. Modify `FirstPersonPlugin.java`, `FirstPersonLookHandler.java`,
@@ -461,7 +475,7 @@ default `true`.
 - [ ] **Step 3:** Write the failing flow tests: in EYE, `MenuOptionClicked` with an attack is consumed and `Walk here` is not; with the setting
   off `Walk here` is consumed; in ORBIT and in a held reach nothing is consumed; in ORBIT
   with the engine still in mode 1 the attack is consumed; during the glide out `Walk here` is too. `aLandedClickMakesAShortPressAReach`: press `3`, click an NPC at
-  200 ms, release at 250 ms: back to the eyes. Without the click you stay out.
+  200 ms, release at 250 ms: back to the eyes. Without the click you stay out. The same for `Take` on a ground item.
 - [ ] **Step 4:** Implement in an `onMenuOptionClicked` subscriber, which calls `EyeKey.clickLanded()` for a scene action in ORBIT. Do not add, change or trigger menu entries.
 - [ ] **Step 5:** Add `firstperson/semgrep/adr-0003-no-sent-actions.yaml` as ADR-0003's enforcement table describes it. Show it failing on a scratch file with one
   call and one method reference of each kind, and passing on `src/main`.

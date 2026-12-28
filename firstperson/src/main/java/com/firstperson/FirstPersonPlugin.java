@@ -652,7 +652,7 @@ public class FirstPersonPlugin extends Plugin
 			// correction, never a broken camera or a dead frame driver.
 			log.warn("[FPV] orbit correction frame failed", ex);
 		}
-		autoWriter.frame(lookHandler.isLookHeld());
+		autoWriter.frame(lookHandler.isSteering());
 
 		// Auto-return: combat-triggered drop + combat quiet for the
 		// linger + config on. Combat drops are the ONLY auto-return

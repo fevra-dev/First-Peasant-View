@@ -121,13 +121,13 @@ class AutoCameraWriter
 	}
 
 	/**
-	 * One ORBIT frame. lookHeld: the player is steering manually —
+	 * One ORBIT frame. steering: the player is, by cursor or arrow keys —
 	 * automated writes pause and goals clear (the same yield the old
 	 * driveFaceTurn had, now applied to every automated client at once).
 	 */
-	void frame(boolean lookHeld)
+	void frame(boolean steering)
 	{
-		if (lookHeld)
+		if (steering)
 		{
 			reset();
 			return;

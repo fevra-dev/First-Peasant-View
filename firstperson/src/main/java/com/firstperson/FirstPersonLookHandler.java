@@ -130,6 +130,16 @@ class FirstPersonLookHandler implements Runnable, KeyListener
 		return lookHeld;
 	}
 
+	boolean isSteering()
+	{
+		return lookHeld || arrowsActive();
+	}
+
+	private boolean arrowsActive()
+	{
+		return config.arrowKeyLook() && (arrowLeft || arrowRight || arrowUp || arrowDown);
+	}
+
 	/** Canvas-space offset from center, clamped to the configured radius. For the overlay's cursor dot. */
 	int getLastOffsetX()
 	{
@@ -156,8 +166,7 @@ class FirstPersonLookHandler implements Runnable, KeyListener
 
 	private void steer()
 	{
-		boolean arrowsActive = config.arrowKeyLook() && (arrowLeft || arrowRight || arrowUp || arrowDown);
-		if (!plugin.isActive() || plugin.isCameraOverridden() || (!lookHeld && !arrowsActive))
+		if (!plugin.isActive() || plugin.isCameraOverridden() || !isSteering())
 		{
 			lastFrameNanos = 0L;
 			yawRemainder = 0;
@@ -182,7 +191,7 @@ class FirstPersonLookHandler implements Runnable, KeyListener
 		// above) turning into one huge, disorienting camera snap.
 		deltaSeconds = Math.min(deltaSeconds, 0.25);
 
-		if (arrowsActive)
+		if (arrowsActive())
 		{
 			driveArrows(deltaSeconds);
 		}
