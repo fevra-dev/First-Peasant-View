@@ -10,45 +10,22 @@ never touches game state — everything here is camera and display only.
 |---|---|
 | **Toggle key** | Enters/leaves first-person mode. On entry: zoom pushes to your Closeness value, the pitch target levels to a near-horizon 300 JAU14 (measured from real play — an earlier "the engine floors pitch at 1024" claim was simply wrong; live readouts show actual pitch reaching ~115), and the HUD (compass, vitals, crosshair) appears. On exit everything restores, including your previous zoom. |
 | **Face opponent on attack** | When combat starts, the camera pans smoothly (160°/sec, hold-to-look feel) to face what you engaged, tracking its live position — attack from range and you'll still end up facing it when you arrive. Cancels instantly on any manual camera input, hands off once aligned, and by design can never snap back after the kill (the turn is many small steps, never one far-away jump for the engine to revert). |
-| **Closeness** | How far in the camera zooms while active. See the deep-dive below — this is the setting that decides how "first-person" it feels. Applies **live**: drag the slider while active and the camera follows. |
+| **Closeness** | How narrow the orbit view is while *Lock zoom* is on; see below. Applies **live**, or when you leave eye view if you change it there. |
 | **Lock zoom to closest** | Keeps the zoom pushed in. Turn off if you want first-person HUD/controls but normal scroll-zoom. |
 | **Relax pitch limit** | Extends how far the camera can pitch *top-down* (overhead). It does **not** let you look flatter than the engine's floor, so it does nothing useful for first-person. Safe to leave off. |
 
-### Closeness deep-dive (what 1800, 2400… actually mean)
+### Closeness is field of view
 
-The number is the engine's **zoom scalar**, not a distance. Jagex's
-closed engine converts it to a camera position, so exact distances
-can't be computed from open source — but they can be **measured**, and
-the plugin ships the instrument: turn on *Show camera distance debug*
-and read `cam-to-eye` (in local units; 128 units = 1 tile).
+The number is the engine's **zoom scalar**, and it works like a camera
+lens: higher is a narrower view, lower is a wider one. It does not move
+the camera. Measured in eye view on 2026-12-28: at 235, 500 and 235
+again, the camera stayed exactly 24 units from the eye (128 units = 1
+tile). Earlier versions of this guide described it as distance, and
+read the unchanging distance as an engine limit near 1200. That limit
+was never shown.
 
-Reference points:
-
-| Zoom scalar | What it is | Measured cam-to-eye |
-|---|---|---|
-| 512 | game default | (far — normal third person) |
-| 896 | vanilla max zoom-in | — |
-| 1400 | Camera plugin's proven "expand inner zoom" limit | ~750–930 units (≈ 6–7 tiles) observed |
-| 1800 | our default | measure on your setup |
-| 2400–2800 | untested territory | measure — see below |
-
-Two honest caveats:
-1. **Distance also varies with pitch.** The camera orbits, so cam-to-eye
-   reads differently looking level vs. looking down. Compare values at
-   the same pitch (easiest: right after toggling on, before touching
-   pitch).
-2. **The engine has a ceiling we can't see in source.** Raise Closeness
-   and watch cam-to-eye: while the number keeps falling, the engine is
-   honoring the value; where it **plateaus** is the real maximum. Values
-   past the plateau change nothing. If you find the plateau, that number
-   is the correct default for everyone.
-
-Why closeness matters beyond feel: every unit closer means less world
-between the camera and your eye — fewer walls and tree canopies
-blocking the view. (Per-frame hiding of scenery between camera and eye
-is not possible with RuneLite's public API — static scenery visibility
-is decided at scene load, not per frame — so distance is the honest
-lever.)
+In orbit view the camera's distance depends on pitch: the more you look
+down, the farther back it sits.
 
 `117HD near-plane margin` on the same readout: how far the camera is
 from 117HD's clip plane (50 units). Positive/green = no clipping risk.
@@ -57,10 +34,10 @@ from 117HD's clip plane (50 units). Positive/green = no clipping risk.
 
 | Setting | What it does |
 |---|---|
-| **Eye view key** | Switches between the orbit view (clickable) and the true eye-level view. In eye view the camera sits at your character's eyes — real first person — but the engine treats it as a spectator camera: **you cannot click NPCs or objects**. The crosshair becomes an open ring to say so. |
+| **Eye view key** | Switches between the orbit view (clickable) and the true eye-level view. In eye view the camera sits at your character's eyes — real first person — but the engine treats it as a spectator camera: **you can walk, by clicking the ground or the minimap, but not click NPCs or objects**. The minimap does not follow you there: it stays where you entered eye view. The crosshair becomes an open ring to say so. |
 | **Drop eye view on combat** | Combat returns you to the clickable view automatically — whether you attacked, something targeted you, or you took damage. The face-opponent turn then orients the fight. |
-| **Drop eye view on click** | A left-click on the scene in eye view switches back to orbit. That click is spent on the switch; the next one interacts normally. **Minimap clicks are exempt** — they pass through untouched, so if the engine accepts minimap walking in mode 1 (test live), you can navigate while staying in eye view, watching your character walk. |
-| **Eye view closeness** | The zoom scalar used in eye view (default 250). Eighth-session discovery: the free camera's orbit radius follows the zoom, so eye placement only lands right at a matching zoom — 512 already read "too close" in play, ~250 felt best. Applies live; each change logs the measured cam-to-eye for calibration. |
+| **Drop eye view on click** | A left-click on the scene in eye view switches back to orbit. That click is spent on the switch; the next one interacts normally. Turn this off to click-to-walk in eye view. **Minimap clicks are exempt** and walk you without leaving eye view. |
+| **Eye view closeness** | Field of view in eye view (default 250, lower is wider). Applies live. Leaving eye view gives back the orbit zoom you had before. |
 | **Return to eye view after combat** | A few seconds after a combat-triggered drop ends, eye view resumes. Only combat drops auto-return — click and cutscene drops stay in orbit until you switch back. |
 | **Orbit camera collision** | In orbit view, walls between the camera and you slowly pull the zoom in, then ease back. Retamed after the sixth session (it used to cycle and fight you): slower windows, gentler steps, and a strict budget — at most 4 interventions per minute, then it stands down. Pull-in only. |
 | **Indoor pitch assist** | The escalation the old guard did automatically: when pull-in bottoms out and the view is still blocked, gently raise pitch until it clears. **Off by default** — the sixth session found automatic pitch movement fights the player. |
@@ -73,13 +50,6 @@ the most natural for first person" and is the intended core play
 style; eye view stays the optional keybound extra. Closeness's floor
 dropped 896 → **512** (vanilla default distance): the old floor read
 as "always zoomed in too far" with no way out.
-
-**Closeness default is now 1034** (was 1800): measured 2026-07-12, the
-engine stops honoring the scalar around ~1200 — cam-to-eye froze at
-~1062 units across 973–1207 — so 1034 is the operator-preferred value
-at the plateau knee. Higher values changed nothing. (The ported orbit
-tables independently reproduce this: the mode-1 orbit model predicts
-~1052 units at pitch 691, matching the measurement within 1%.)
 
 **Known incompatibility:** Zoinkwiz's "First Person" plugin also
 drives the mode-1 camera per frame. Running both makes them fight;
@@ -95,6 +65,7 @@ this plugin detects the fight, stands down to orbit, and logs a
 | **Look sensitivity** | Max turn rate at full deflection. 3 (default) = 54°/sec; 10 = 180°/sec. Chosen by feel in-client; the original calculated default (5 → 90°/sec) matched prior art but felt too fast in the hand. |
 | **Look deadzone (px)** | Dead radius around center before any turning. Stops drift while clicking near the middle of the screen. |
 | **Look radius (px)** | Cursor distance from center for maximum turn rate. Between deadzone and radius, response follows a 1.6-power curve: small offsets = fine aim, edge = full speed. |
+| **Arrow keys: left looks left** | On: left looks left and up looks up, in both views. Off: the game's own arrow keys, which circle the camera around you and feel reversed in first person. |
 | **Invert look yaw / pitch** | Flip horizontal / vertical steering. Defaults: cursor left looks left, cursor up looks up. |
 | **Show look radius** | Draws the deadzone and max-rate rings plus the amber steering dot while looking. Good for learning the feel; turn off once it's muscle memory. |
 
@@ -142,9 +113,9 @@ the log, not watching the screen.
 ## Renderer compatibility
 
 - **CPU renderer**: fully supported.
-- **Base GPU plugin**: supported, and **recommended** — its FOV slider
-  is the single biggest zero-code immersion win (wider FOV reads far
-  more first-person). Works on macOS (OpenGL 4.1).
+- **Base GPU plugin**: supported, and **recommended**. Works on macOS
+  (OpenGL 4.1). It has no field-of-view option; use the closeness
+  settings above.
 - **117HD**: composes with this plugin in principle (both use shared,
   non-exclusive hooks), **but 117HD itself does not run on Intel
   integrated Macs.** Verified from the client log on such a machine:
@@ -185,8 +156,8 @@ research → design → grill pass before code:
    tree"): the top menu action rendered as a quiet paper label near the
    cursor. The biggest immersion win available with real APIs; next to
    build.
-2. **Zero-code wins tonight**: enable the **GPU plugin** and raise its
-   **FOV**, and vanilla **"Remove roofs"** for indoor sightlines.
+2. **Zero-code wins tonight**: enable the **GPU plugin** and vanilla
+   **"Remove roofs"** for indoor sightlines.
 3. **Auto-exit on combat** toggle — proven pattern from a popular WoW
    addon ("First Person Adventure Camera"); optional, off by default.
 4. **Subtle vignette** — cheap with `RadialGradientPaint`; only if it

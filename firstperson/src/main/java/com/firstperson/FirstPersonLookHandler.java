@@ -83,6 +83,10 @@ class FirstPersonLookHandler implements Runnable, KeyListener
 	// reused here since it's a confirmed, working real-world value, not derived
 	// independently.
 	private static final int MAX_PITCH_TARGET = 4096;
+	// Without the pitch relaxer the engine holds pitch at 1024 (measured
+	// 2026-12-28). Targets below it get pushed back every tick, which
+	// shakes the eye view.
+	private static final int UNRELAXED_MIN_PITCH = 1024;
 
 	// JAU14 units per second at full cursor deflection and max sensitivity
 	// (config value 10). 8192 JAU14/sec = 180 degrees/sec, a moderate-fast
@@ -99,6 +103,8 @@ class FirstPersonLookHandler implements Runnable, KeyListener
 	private int lastOffsetX;
 	private int lastOffsetY;
 	private long lastFrameNanos;
+	private double yawRemainder;
+	private double pitchRemainder;
 
 	@Inject
 	FirstPersonLookHandler(Client client, FirstPersonPlugin plugin, FirstPersonConfig config)
@@ -145,6 +151,9 @@ class FirstPersonLookHandler implements Runnable, KeyListener
 		boolean arrowsActive = config.arrowKeyLook() && (arrowLeft || arrowRight || arrowUp || arrowDown);
 		if (!plugin.isActive() || plugin.isCameraOverridden() || (!lookHeld && !arrowsActive))
 		{
+			lastFrameNanos = 0L;
+			yawRemainder = 0;
+			pitchRemainder = 0;
 			return;
 		}
 
@@ -218,19 +227,30 @@ class FirstPersonLookHandler implements Runnable, KeyListener
 
 		double maxJau14ThisTick = config.lookSensitivity() / 10.0 * MAX_JAU14_PER_SECOND * deltaSeconds;
 
-		int yawDeltaJau14 = (int) Math.round(yawNorm * maxJau14ThisTick);
-		int pitchDeltaJau14 = (int) Math.round(pitchNorm * maxJau14ThisTick);
+		turnYaw(yawNorm * maxJau14ThisTick);
+		turnPitch(pitchNorm * maxJau14ThisTick);
+	}
 
-		if (yawDeltaJau14 != 0)
+	private void turnYaw(double jau14)
+	{
+		double wanted = yawRemainder + jau14;
+		int whole = (int) wanted;
+		yawRemainder = wanted - whole;
+		if (whole != 0)
 		{
-			int newYaw = Math.floorMod(client.getCameraYawTarget() + yawDeltaJau14, JAU14_FULL_CIRCLE);
-			client.setCameraYawTarget(newYaw);
+			client.setCameraYawTarget(Math.floorMod(client.getCameraYawTarget() + whole, JAU14_FULL_CIRCLE));
 		}
+	}
 
-		if (pitchDeltaJau14 != 0)
+	private void turnPitch(double jau14)
+	{
+		double wanted = pitchRemainder + jau14;
+		int whole = (int) wanted;
+		pitchRemainder = wanted - whole;
+		if (whole != 0)
 		{
-			int newPitch = clamp(client.getCameraPitchTarget() + pitchDeltaJau14, 0, MAX_PITCH_TARGET);
-			client.setCameraPitchTarget(newPitch);
+			int highestLook = config.relaxPitch() ? 0 : UNRELAXED_MIN_PITCH;
+			client.setCameraPitchTarget(clamp(client.getCameraPitchTarget() + whole, highestLook, MAX_PITCH_TARGET));
 		}
 	}
 
@@ -280,18 +300,8 @@ class FirstPersonLookHandler implements Runnable, KeyListener
 		int yawAxis = arrowAxis(arrowRight, arrowLeft);   // left = +yaw (look left)
 		int pitchAxis = arrowAxis(arrowUp, arrowDown);    // down = +pitch (look down)
 
-		if (yawAxis != 0)
-		{
-			int delta = (int) Math.round(yawAxis * ARROW_YAW_JAU14_PER_SECOND * deltaSeconds);
-			int newYaw = Math.floorMod(client.getCameraYawTarget() + delta, JAU14_FULL_CIRCLE);
-			client.setCameraYawTarget(newYaw);
-		}
-		if (pitchAxis != 0)
-		{
-			int delta = (int) Math.round(pitchAxis * ARROW_PITCH_JAU14_PER_SECOND * deltaSeconds);
-			int newPitch = clamp(client.getCameraPitchTarget() + delta, 0, MAX_PITCH_TARGET);
-			client.setCameraPitchTarget(newPitch);
-		}
+		turnYaw(yawAxis * ARROW_YAW_JAU14_PER_SECOND * deltaSeconds);
+		turnPitch(pitchAxis * ARROW_PITCH_JAU14_PER_SECOND * deltaSeconds);
 	}
 
 	/** Plugin calls on deactivation so no arrow reads as still held. */
