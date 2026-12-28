@@ -72,7 +72,7 @@ Tests go in `firstperson/src/test/java/com/firstperson/`. `FakeClient.java` hold
 
 **Files:** Create `adr/0003-eye-view-is-home.md` from `~/.claude/templates/adr/TEMPLATE.md`. Read `~/.claude/rules/controls.md` first.
 
-- [ ] **Step 1:** Create the worktree and branch with superpowers:using-git-worktrees. Move in the untracked spec, its evidence folder and this
+- [x] **Step 1:** Create the worktree and branch with superpowers:using-git-worktrees. Move in the untracked spec, its evidence folder and this
   plan, and commit them as `docs: design and plan for eye view as home`.
 - [ ] **Step 2:** Draft the ADR, status Proposed. It supersedes ADR-0002 rule 6 and extends rule 3. Decisions, one numbered rule each:
   1. Eye view is the home state. The only automatic exits are cutscene, conflict, error and logout, plus the two optional drops (combat,
