@@ -59,10 +59,10 @@ class FirstPersonLookHandler implements Runnable, KeyListener
 	// Arrow-key look (seventh-session fix): the engine's native arrow
 	// keys are ORBIT controls — "move the camera leftward around the
 	// player" — which reads backwards in first person. While the plugin
-	// is active and arrowKeyLook is on, arrow presses are consumed here
-	// and drive the targets with first-person convention instead: left
-	// looks left (yaw+, CCW), up looks up (pitch toward 0). Zoinkwiz's
-	// shipped plugin does the same inversion, default on (inverseKeys).
+	// is active, arrow presses are consumed here and drive the targets by
+	// frame time. With arrowKeyLook on, left looks left (yaw+, CCW) and up
+	// looks up (pitch toward 0); off keeps the engine's directions.
+	// Zoinkwiz's shipped plugin has the same option (inverseKeys).
 	// This also gives the core Key Remapping plugin's WASD->arrows a
 	// first-person-correct landing spot. Same manual-writer category as
 	// the cursor steering (player's hands on the keys), so the ADR-0002
@@ -137,7 +137,7 @@ class FirstPersonLookHandler implements Runnable, KeyListener
 
 	private boolean arrowsActive()
 	{
-		return config.arrowKeyLook() && (arrowLeft || arrowRight || arrowUp || arrowDown);
+		return arrowLeft || arrowRight || arrowUp || arrowDown;
 	}
 
 	/** Canvas-space offset from center, clamped to the configured radius. For the overlay's cursor dot. */
@@ -318,8 +318,9 @@ class FirstPersonLookHandler implements Runnable, KeyListener
 		int yawAxis = arrowAxis(arrowRight, arrowLeft);   // left = +yaw (look left)
 		int pitchAxis = arrowAxis(arrowUp, arrowDown);    // down = +pitch (look down)
 
-		turnYaw(yawAxis * ARROW_YAW_JAU14_PER_SECOND * deltaSeconds);
-		turnPitch(pitchAxis * ARROW_PITCH_JAU14_PER_SECOND * deltaSeconds);
+		int direction = config.arrowKeyLook() ? 1 : -1;
+		turnYaw(direction * yawAxis * ARROW_YAW_JAU14_PER_SECOND * deltaSeconds);
+		turnPitch(direction * pitchAxis * ARROW_PITCH_JAU14_PER_SECOND * deltaSeconds);
 	}
 
 	/** Plugin calls on deactivation so no arrow reads as still held. */
@@ -339,7 +340,7 @@ class FirstPersonLookHandler implements Runnable, KeyListener
 	@Override
 	public void keyPressed(KeyEvent e)
 	{
-		if (!plugin.isActive() || !config.arrowKeyLook())
+		if (!plugin.isActive())
 		{
 			return;
 		}
@@ -356,10 +357,7 @@ class FirstPersonLookHandler implements Runnable, KeyListener
 	@Override
 	public void keyReleased(KeyEvent e)
 	{
-		// Releases are always processed for tracked keys (even if the
-		// config was toggled mid-hold) so a flag can never stick; only
-		// consumed when we own the keys.
-		boolean owned = plugin.isActive() && config.arrowKeyLook();
+		boolean owned = plugin.isActive();
 		switch (e.getKeyCode())
 		{
 			case KeyEvent.VK_LEFT: arrowLeft = false; if (owned) e.consume(); break;

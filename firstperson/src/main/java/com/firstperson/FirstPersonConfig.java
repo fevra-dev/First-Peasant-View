@@ -313,7 +313,7 @@ public interface FirstPersonConfig extends Config
 	@ConfigItem(
 		keyName = "arrowKeyLook",
 		name = "Arrow keys: left looks left",
-		description = "On: left looks left and up looks up, in both views. Off: the game's own arrow keys, which circle the camera around you and feel reversed in first person. Works with the core Key Remapping plugin's WASD-to-arrows"
+		description = "On: left looks left and up looks up, in both views. Off: the other way round, as in the normal game, where the arrows circle the camera around you. Works with the core Key Remapping plugin's WASD-to-arrows"
 	)
 	default boolean arrowKeyLook()
 	{

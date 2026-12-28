@@ -65,7 +65,7 @@ this plugin detects the fight, stands down to orbit, and logs a
 | **Look sensitivity** | Max turn rate at full deflection. 3 (default) = 54°/sec; 10 = 180°/sec. Chosen by feel in-client; the original calculated default (5 → 90°/sec) matched prior art but felt too fast in the hand. |
 | **Look deadzone (px)** | Dead radius around center before any turning. Stops drift while clicking near the middle of the screen. |
 | **Look radius (px)** | Cursor distance from center for maximum turn rate. Between deadzone and radius, response follows a 1.6-power curve: small offsets = fine aim, edge = full speed. |
-| **Arrow keys: left looks left** | On: left looks left and up looks up, in both views. Off: the game's own arrow keys, which circle the camera around you and feel reversed in first person. |
+| **Arrow keys: left looks left** | On: left looks left and up looks up, in both views. Off: the other way round, as in the normal game, where the arrows circle the camera around you. The turn is equally smooth either way. |
 | **Invert look yaw / pitch** | Flip horizontal / vertical steering. Defaults: cursor left looks left, cursor up looks up. |
 | **Show look radius** | Draws the deadzone and max-rate rings plus the amber steering dot while looking. Good for learning the feel; turn off once it's muscle memory. |
 

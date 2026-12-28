@@ -57,6 +57,53 @@ public class LookAndZoomFeelTest
 	}
 
 	@Test
+	public void theArrowSettingOnlyTurnsTheDirectionAround() throws Exception
+	{
+		game.pitchTarget = 2000;
+		int[] lookLeftAndUp = turnedByHolding(KeyEvent.VK_LEFT, KeyEvent.VK_UP);
+		assertTrue("left looks left: " + lookLeftAndUp[0], lookLeftAndUp[0] > 0);
+		assertTrue("up looks up: " + lookLeftAndUp[1], lookLeftAndUp[1] < 0);
+
+		settings.put("arrowKeyLook", false);
+		int[] circleLeftAndUp = turnedByHolding(KeyEvent.VK_LEFT, KeyEvent.VK_UP);
+		assertEquals("same speed, other way", -lookLeftAndUp[0], circleLeftAndUp[0], 5);
+		assertEquals("same speed, other way", -lookLeftAndUp[1], circleLeftAndUp[1], 5);
+	}
+
+	@Test
+	public void circlingDownStopsAtTheOldLimitToo() throws Exception
+	{
+		settings.put("arrowKeyLook", false);
+		game.pitchTarget = VANILLA_PITCH_FLOOR + 100;
+		turnedByHolding(KeyEvent.VK_DOWN);
+		assertEquals(VANILLA_PITCH_FLOOR, game.pitchTarget);
+	}
+
+	private int[] turnedByHolding(int... keys) throws Exception
+	{
+		int yaw = game.yawTarget;
+		int pitch = game.pitchTarget;
+		for (int key : keys)
+		{
+			KeyEvent press = new KeyEvent(new Container(), KeyEvent.KEY_PRESSED, 0, 0, key, KeyEvent.CHAR_UNDEFINED);
+			look.keyPressed(press);
+			assertTrue("the game does not steer as well", press.isConsumed());
+		}
+		look.run();
+		for (int frame = 0; frame < 10; frame++)
+		{
+			advanceFrame(20);
+			look.run();
+		}
+		for (int key : keys)
+		{
+			look.keyReleased(new KeyEvent(new Container(), KeyEvent.KEY_RELEASED, 0, 0, key, KeyEvent.CHAR_UNDEFINED));
+		}
+		look.run();
+		return new int[] {game.yawTarget - yaw, game.pitchTarget - pitch};
+	}
+
+	@Test
 	public void justOutsideTheDeadzoneTurnsAtAnyFrameRate() throws Exception
 	{
 		settings.put("lookSensitivity", 3);
