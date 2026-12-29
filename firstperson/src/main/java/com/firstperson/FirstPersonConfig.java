@@ -253,7 +253,7 @@ public interface FirstPersonConfig extends Config
 	@ConfigItem(
 		keyName = "eyeViewKey",
 		name = "Eye view key",
-		description = "Switches between the interactive orbit view and the true eye-level view (camera mode 1) while first-person is active. In eye view you cannot click NPCs or objects — the crosshair becomes a ring to show it. Same keybind advice as the toggle key"
+		description = "Switches between the interactive orbit view and the true eye-level view (camera mode 1) while first-person is active. In eye view you cannot click NPCs or objects — the crosshair becomes a ring to show it. Pick a key you never type, such as `. Number keys and space do nothing here while a dialogue is open, because they answer it"
 	)
 	default Keybind eyeViewKey()
 	{

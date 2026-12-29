@@ -24,6 +24,7 @@ class FakeClient
 	static final int CENTER_Y = 300;
 
 	final Map<Integer, Integer> varcs = new HashMap<>();
+	final Map<Integer, Integer> varbits = new HashMap<>();
 	int zoom;
 	int yawTarget = 8000;
 	int drawnYaw = -1;
@@ -101,6 +102,7 @@ class FakeClient
 		switch (name)
 		{
 			case "getVarcIntValue": return varcs.getOrDefault((Integer) args[0], 0);
+			case "getVarbitValue": return varbits.getOrDefault((Integer) args[0], 0);
 			case "setVarcIntValue": varcs.put((Integer) args[0], (Integer) args[1]); return null;
 			case "runScript":
 				zoomTo((Integer) ((Object[]) args[0])[1]);

@@ -27,6 +27,7 @@ import net.runelite.client.config.RuneLiteConfig;
 import net.runelite.client.eventbus.EventBus;
 import net.runelite.client.events.PluginChanged;
 import net.runelite.client.game.NPCManager;
+import net.runelite.client.input.KeyListener;
 import net.runelite.client.input.KeyManager;
 import net.runelite.client.plugins.camera.CameraConfig;
 import net.runelite.client.plugins.camera.CameraPlugin;
@@ -38,7 +39,6 @@ import net.runelite.client.ui.overlay.tooltip.TooltipManager;
 class PluginRig
 {
 	private static final int TOGGLE_KEY = KeyEvent.VK_F7;
-	private static final int EYE_KEY = KeyEvent.VK_3;
 	private static final ScheduledExecutorService IDLE_EXECUTOR = FakeClient.proxy(ScheduledExecutorService.class, (name, args) -> null);
 
 	final FakeClient game = new FakeClient();
@@ -51,13 +51,15 @@ class PluginRig
 	private final ConfigManager settings;
 	private final Injector injector;
 	private long nanos = 1_000_000_000;
+	private int eyeKey;
+	private char eyeCharacter;
 
 	PluginRig() throws Exception
 	{
 		plugin.nanoClock = () -> nanos;
 		settings = settingsStore();
 		set("firstperson", "toggleKey", new Keybind(TOGGLE_KEY, 0));
-		set("firstperson", "eyeViewKey", new Keybind(EYE_KEY, 0));
+		bindEyeKey(KeyEvent.VK_3, '3');
 		injector = Guice.createInjector(new AbstractModule()
 		{
 			@Override
@@ -89,6 +91,27 @@ class PluginRig
 			CameraConfig theirs()
 			{
 				return settings.getConfig(CameraConfig.class);
+			}
+		});
+	}
+
+	void bindEyeKey(int keyCode, char character)
+	{
+		eyeKey = keyCode;
+		eyeCharacter = character;
+		set("firstperson", "eyeViewKey", new Keybind(keyCode, 0));
+	}
+
+	/** What core Key Remapping does to a key it remaps, when it gets the key first. Call before starting the plugin. */
+	void remapEyeKeyTo(int keyCode)
+	{
+		keys().registerKeyListener(new KeyAdapter()
+		{
+			@Override
+			public void keyPressed(KeyEvent e)
+			{
+				e.setKeyCode(keyCode);
+				e.setKeyChar(KeyEvent.CHAR_UNDEFINED);
 			}
 		});
 	}
@@ -160,8 +183,8 @@ class PluginRig
 	/** One press, or one repeat while held. Answers whether the game got it. */
 	boolean eyeKeyDown()
 	{
-		KeyEvent pressed = keyEvent(KeyEvent.KEY_PRESSED, EYE_KEY, '3');
-		KeyEvent typed = typed('3');
+		KeyEvent pressed = keyEvent(KeyEvent.KEY_PRESSED, eyeKey, eyeCharacter);
+		KeyEvent typed = typed(eyeCharacter);
 		keys().processKeyPressed(pressed);
 		keys().processKeyTyped(typed);
 		assertEquals("the press and its character go the same way", pressed.isConsumed(), typed.isConsumed());
@@ -171,7 +194,7 @@ class PluginRig
 
 	void eyeKeyUp()
 	{
-		keys().processKeyReleased(keyEvent(KeyEvent.KEY_RELEASED, EYE_KEY, '3'));
+		keys().processKeyReleased(keyEvent(KeyEvent.KEY_RELEASED, eyeKey, eyeCharacter));
 		clientTurn();
 	}
 
@@ -224,6 +247,10 @@ class PluginRig
 	private KeyManager keys()
 	{
 		return injector.getInstance(KeyManager.class);
+	}
+
+	private abstract static class KeyAdapter extends java.awt.event.KeyAdapter implements KeyListener
+	{
 	}
 
 	private static KeyEvent typed(char character)

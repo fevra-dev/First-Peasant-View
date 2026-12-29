@@ -8,6 +8,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
+import java.awt.event.KeyEvent;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -18,11 +19,12 @@ import net.runelite.api.events.HitsplatApplied;
 import net.runelite.api.events.InteractingChanged;
 import net.runelite.api.gameval.InterfaceID;
 import net.runelite.api.gameval.VarClientID;
+import net.runelite.api.gameval.VarbitID;
 import net.runelite.client.events.ConfigChanged;
 import org.junit.Before;
 import org.junit.Test;
 
-/** ADR-0003, played through the real plugin: what the eye view key, fights, boats, logouts and errors do to the view. */
+/** ADR-0003 and ADR-0004, played through the real plugin: what the eye view key, fights, boats, logouts and errors do to the view. */
 public class EyeViewFlowTest
 {
 	private static final int MODE_NORMAL = 0;
@@ -161,6 +163,138 @@ public class EyeViewFlowTest
 			chatting.game.chatLine = "w";
 			assertLeftToTheGame("chat text", view, chatting);
 		}
+	}
+
+	private static PluginRig talking(CameraStateMachine.CamState view, int keyCode, char character) throws Exception
+	{
+		PluginRig rig = in(view);
+		rig.bindEyeKey(keyCode, character);
+		rig.game.widgets.put(InterfaceID.Chatbox.CHATDISPLAY, FakeClient.hiddenWidget());
+		return rig;
+	}
+
+	private static PluginRig talking(CameraStateMachine.CamState view) throws Exception
+	{
+		return talking(view, KeyEvent.VK_BACK_QUOTE, '`');
+	}
+
+	@Test
+	public void aSpareKeyChangesTheViewInADialogue() throws Exception
+	{
+		for (CameraStateMachine.CamState view : List.of(OFF, ORBIT, EYE))
+		{
+			PluginRig dialogue = talking(view);
+			PluginRig options = in(view);
+			options.bindEyeKey(KeyEvent.VK_BACK_QUOTE, '`');
+			options.game.widgets.put(InterfaceID.Chatmenu.OPTIONS, FakeClient.visibleWidget());
+			for (PluginRig rig : List.of(dialogue, options))
+			{
+				assertFalse("from " + view, rig.eyeKeyDown());
+				rig.eyeKeyUp();
+				rig.passMs(150);
+				assertView("from " + view, view == EYE ? ORBIT : EYE, rig);
+			}
+		}
+	}
+
+	@Test
+	public void aKeyThatCouldBeAnAnswerStaysTheGames() throws Exception
+	{
+		for (CameraStateMachine.CamState view : List.of(OFF, ORBIT, EYE))
+		{
+			assertLeftToTheGame("0", view, talking(view, KeyEvent.VK_0, '0'));
+			assertLeftToTheGame("9", view, talking(view, KeyEvent.VK_9, '9'));
+			assertLeftToTheGame("number pad 0", view, talking(view, KeyEvent.VK_NUMPAD0, '0'));
+			assertLeftToTheGame("number pad 9", view, talking(view, KeyEvent.VK_NUMPAD9, '9'));
+			assertLeftToTheGame("space", view, talking(view, KeyEvent.VK_SPACE, ' '));
+			assertLeftToTheGame("the 3 key typing a quote", view, talking(view, KeyEvent.VK_3, '"'));
+			assertLeftToTheGame("a key that types 3", view, talking(view, KeyEvent.VK_QUOTEDBL, '3'));
+		}
+	}
+
+	@Test
+	public void aRemappedKeyCountsAsWhatItWasAndWhatItBecame() throws Exception
+	{
+		assertLeftToTheGame("` turned into space", OFF, talkingWithRemappedKey(KeyEvent.VK_BACK_QUOTE, '`', KeyEvent.VK_SPACE));
+		assertLeftToTheGame("3 turned into F3", OFF, talkingWithRemappedKey(KeyEvent.VK_3, '3', KeyEvent.VK_F3));
+		assertLeftToTheGame("number pad 3 turned into F3", OFF, talkingWithRemappedKey(KeyEvent.VK_NUMPAD3, '3', KeyEvent.VK_F3));
+	}
+
+	private static PluginRig talkingWithRemappedKey(int keyCode, char character, int remappedTo) throws Exception
+	{
+		PluginRig rig = new PluginRig();
+		rig.remapEyeKeyTo(remappedTo);
+		rig.startPlugin();
+		rig.bindEyeKey(keyCode, character);
+		rig.game.widgets.put(InterfaceID.Chatbox.CHATDISPLAY, FakeClient.hiddenWidget());
+		return rig;
+	}
+
+	@Test
+	public void aSpareKeyTypesInABox() throws Exception
+	{
+		for (CameraStateMachine.CamState view : List.of(OFF, ORBIT, EYE))
+		{
+			for (int mode : new int[] {7, -3})
+			{
+				PluginRig typing = talking(view);
+				typing.game.varcs.put(VarClientID.MESLAYERMODE, mode);
+				assertLeftToTheGame("box of kind " + mode, view, typing);
+			}
+			PluginRig pin = in(view);
+			pin.bindEyeKey(KeyEvent.VK_BACK_QUOTE, '`');
+			pin.game.widgets.put(InterfaceID.BankpinKeypad.UNIVERSE, FakeClient.visibleWidget());
+			assertLeftToTheGame("bank pin", view, pin);
+		}
+	}
+
+	@Test
+	public void aStuckTypingModeDoesNotBlockTheWayOut() throws Exception
+	{
+		rig = in(EYE);
+		rig.game.varcs.put(VarClientID.MESLAYERMODE, 7);
+		rig.pressEyeKey();
+		assertView(ORBIT, rig);
+	}
+
+	@Test
+	public void aCutsceneCanBeLeftButNotEntered() throws Exception
+	{
+		for (PluginRig scene : List.of(in(OFF), in(ORBIT), talking(OFF), talking(ORBIT)))
+		{
+			CameraStateMachine.CamState before = scene.plugin.getCameraState();
+			scene.game.varbits.put(VarbitID.CUTSCENE_STATUS, 1);
+			scene.pressEyeKey();
+			assertView("no way in", before, scene);
+			scene.game.varbits.put(VarbitID.CUTSCENE_STATUS, 0);
+			scene.pressEyeKey();
+			assertView("afterwards", EYE, scene);
+		}
+		for (PluginRig scene : List.of(in(EYE), talking(EYE)))
+		{
+			scene.game.varbits.put(VarbitID.CUTSCENE_STATUS, 1);
+			scene.pressEyeKey();
+			assertView("the way out", ORBIT, scene);
+		}
+	}
+
+	@Test
+	public void aDialogueOpeningOrClosingDoesNotSplitAPress() throws Exception
+	{
+		rig = talking(ORBIT);
+		assertFalse(rig.eyeKeyDown());
+		rig.game.varcs.put(VarClientID.MESLAYERMODE, 7);
+		assertFalse("the repeat stays ours", rig.eyeKeyDown());
+		rig.eyeKeyUp();
+		assertFalse(rig.plugin.eyeKey.isDown());
+		rig.passMs(250);
+		assertView("one press, one change", EYE, rig);
+
+		assertTrue("typing", rig.eyeKeyDown());
+		rig.game.widgets.put(InterfaceID.Chatbox.CHATDISPLAY, FakeClient.visibleWidget());
+		assertTrue("the repeat stays the game's", rig.eyeKeyDown());
+		rig.eyeKeyUp();
+		assertView(EYE, rig);
 	}
 
 	private static void assertLeftToTheGame(String what, CameraStateMachine.CamState view, PluginRig rig)

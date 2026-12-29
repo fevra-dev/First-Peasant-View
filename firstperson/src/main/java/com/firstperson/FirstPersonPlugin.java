@@ -18,6 +18,7 @@ import net.runelite.api.events.GameTick;
 import net.runelite.api.events.HitsplatApplied;
 import net.runelite.api.events.InteractingChanged;
 import net.runelite.api.gameval.VarClientID;
+import net.runelite.api.gameval.VarbitID;
 import net.runelite.client.callback.ClientThread;
 import net.runelite.client.callback.RenderCallbackManager;
 import net.runelite.client.config.ConfigManager;
@@ -425,7 +426,8 @@ public class FirstPersonPlugin extends Plugin
 
 	private boolean canEnterEyeView()
 	{
-		return client.getGameState() == GameState.LOGGED_IN && client.getLocalPlayer() != null && !isAboard();
+		return client.getGameState() == GameState.LOGGED_IN && client.getLocalPlayer() != null && !isAboard()
+			&& client.getVarbitValue(VarbitID.CUTSCENE_STATUS) != 1;
 	}
 
 	/** On a boat the player's position is in the boat's own coordinates, where the eye cannot be placed yet. */

@@ -6,11 +6,12 @@ import net.runelite.api.Client;
 import net.runelite.api.GameState;
 import net.runelite.api.gameval.InterfaceID;
 import net.runelite.api.gameval.VarClientID;
+import net.runelite.api.vars.InputType;
 import net.runelite.api.widgets.Widget;
 import net.runelite.client.config.Keybind;
 import net.runelite.client.input.KeyListener;
 
-/** Decides, as the eye view key goes down, whether that press belongs to the plugin or to whatever is being typed (ADR-0003 rule 3). */
+/** Decides, as the eye view key goes down, whether that press belongs to the plugin or to whatever is being typed (ADR-0003 rule 3, ADR-0004). */
 class EyeKeyListener implements KeyListener
 {
 	private enum Owner { NOBODY, GAME, PLUGIN, CHAT_UNTIL_HELD }
@@ -64,7 +65,7 @@ class EyeKeyListener implements KeyListener
 	{
 		heldKeyCode = e.getExtendedKeyCode();
 		heldCharacter = e.getKeyChar();
-		owner = ownerOfNewPress();
+		owner = ownerOfNewPress(e);
 		if (owner == Owner.PLUGIN)
 		{
 			plugin.eyeKey.pressed(plugin.nowForKeysMs());
@@ -109,9 +110,9 @@ class EyeKeyListener implements KeyListener
 		swallowing = false;
 	}
 
-	private Owner ownerOfNewPress()
+	private Owner ownerOfNewPress(KeyEvent e)
 	{
-		if (isOnLoginScreen() || isSomethingElseTakingKeys() || isDialogueOpen())
+		if (isOnLoginScreen() || isSomethingElseTakingKeys() || isDialogueOpen() && (couldBeAnAnswer(e) || isTypingInABox()))
 		{
 			return Owner.GAME;
 		}
@@ -120,6 +121,30 @@ class EyeKeyListener implements KeyListener
 			return Owner.PLUGIN;
 		}
 		return plugin.isEyeStateForInput() ? Owner.CHAT_UNTIL_HELD : Owner.GAME;
+	}
+
+	private boolean couldBeAnAnswer(KeyEvent e)
+	{
+		return isDigitOrSpace(config.eyeViewKey().getKeyCode())
+			|| isDigitOrSpace(e.getKeyCode())
+			|| e.getKeyChar() == ' ' || e.getKeyChar() >= '0' && e.getKeyChar() <= '9';
+	}
+
+	private static boolean isDigitOrSpace(int keyCode)
+	{
+		return keyCode == KeyEvent.VK_SPACE
+			|| keyCode >= KeyEvent.VK_0 && keyCode <= KeyEvent.VK_9
+			|| keyCode >= KeyEvent.VK_NUMPAD0 && keyCode <= KeyEvent.VK_NUMPAD9;
+	}
+
+	private boolean isTypingInABox()
+	{
+		return client.getVarcIntValue(VarClientID.MESLAYERMODE) != InputType.NONE.getType() || isPinPadOpen();
+	}
+
+	private boolean isPinPadOpen()
+	{
+		return !isHidden(InterfaceID.BankpinKeypad.UNIVERSE);
 	}
 
 	private boolean isOnLoginScreen()
@@ -144,7 +169,7 @@ class EyeKeyListener implements KeyListener
 	{
 		return isHidden(InterfaceID.Chatbox.MES_LAYER_HIDE)
 			|| isHidden(InterfaceID.Chatbox.CHATDISPLAY)
-			|| !isHidden(InterfaceID.BankpinKeypad.UNIVERSE)
+			|| isPinPadOpen()
 			|| isOpen(InterfaceID.Chatmenu.OPTIONS);
 	}
 

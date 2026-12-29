@@ -346,8 +346,8 @@ Eye zoom 128, *Glide* Slow, *Lock zoom* off, *Relax pitch* off, *Face opponent* 
   lens (about 550 when standing mid-tile, too narrow for fights) or an eye pushed sideways off the wall would, and in a corridor there is
   nowhere to push it. Left alone for now. `[assumed]` RuneLite's renderer without the GPU plugin cuts closer; not tested.
 - `[operator]` The eye view key does nothing in a dialogue, and `` ` `` was suggested instead of `3`. Changing the key is not enough, because
-  ADR-0003 rule 3 gives every key to the game there. Proposed, **not approved**: let it through unless it is a digit or space, or a typing
-  box is open. That needs a new ADR.
+  ADR-0003 rule 3 gives every key to the game there. Built as ADR-0004, accepted the same day: the key gets
+  through unless it is a digit or space, or a typing box is open.
 
 ---
 
@@ -524,6 +524,7 @@ default `true`.
 | Hold `3` with a hill behind you, and turn | No view under the ground |
 | Tap `3`, then `3` again | Your own zoom, then the same look height as before |
 | Type a message with a 3 in the middle; enter an amount with a 3; pick dialogue option 3 | The view does not change and the 3 arrives |
+| Set the eye view key to `` ` ``. Press it in a dialogue, in an option menu, in a bank amount box and on the PIN pad (ADR-0004) | The view changes in the first two and not in the last two |
 | Type a letter in chat in eye view, then hold `3` | The camera still leans out |
 | Collapse the chat box (resizable mode), press `3` | The view changes. If it does not, the collapsed chat reads as an open dialogue |
 | Key Remapping with *Remap F-keys* on, press `3` | Note what happens; the source did not settle it |

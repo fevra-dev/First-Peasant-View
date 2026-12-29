@@ -1,6 +1,6 @@
 # ADR-0004 — The eye view key works in dialogues, unless it could be an answer
 
-**Status:** Proposed (grilled 2026-12-28, waiting for operator sign-off) · **Date:** 2026-12-28
+**Status:** Accepted (grilled 2026-12-28, operator sign-off 2026-12-28) · **Date:** 2026-12-28
 **Supersedes:** the first line of ADR-0003 rule 3 (*a dialogue or an amount box is open*). Extends ADR-0003 rule 2. Every other rule stands. ·
 **Superseded-by:** —
 
@@ -87,7 +87,7 @@ Grilled 2026-12-28 (`grill-with-threat-model`) against a first draft that had on
 
 ## Enforcement
 
-None of this exists yet.
+Built 2026-12-28, except the Semgrep rule in the last row.
 
 | Rule | What fails if it is broken |
 |---|---|
