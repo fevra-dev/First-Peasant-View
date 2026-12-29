@@ -609,6 +609,11 @@ public class FirstPersonPlugin extends Plugin
 			closeUp.begin(glide, currentZoom(), now);
 			settleAgain();
 		}
+		if (closeUp.hasLostThem())
+		{
+			closeUp.follow(now);
+			settleAgain();
+		}
 		if (closeUp.isMoving())
 		{
 			closeUp.advance(glide, eyeZoom, lookHeight, now);

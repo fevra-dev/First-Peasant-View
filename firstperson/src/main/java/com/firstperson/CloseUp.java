@@ -13,6 +13,8 @@ class CloseUp
 {
 	static final int MOST_CLOSENESS = 400;
 	private static final double FARTHEST_UNITS = 5 * Perspective.LOCAL_TILE_SIZE;
+	private static final int TURNED_AWAY_JAU14 = 400;
+	private static final double WALKED_UNITS = 48;
 	private static final double NANOS_PER_MS = 1_000_000.0;
 
 	private final Client client;
@@ -27,6 +29,10 @@ class CloseUp
 	private boolean turning;
 	private boolean tiltIsYours;
 	private EyeMove move;
+	private Spring yawSpring;
+	private Spring sizeSpring;
+	private Spring pitchSpring;
+	private double framedUnits;
 	private double units;
 	private int framedZoom;
 	private int closeness;
@@ -86,7 +92,38 @@ class CloseUp
 
 	boolean isMoving()
 	{
-		return move != null;
+		return move != null || isFollowing();
+	}
+
+	private boolean isFollowing()
+	{
+		return yawSpring != null;
+	}
+
+	/** Whether they walked, since the camera came to rest on them. */
+	boolean hasLostThem()
+	{
+		if (!on || isMoving() || tiltIsYours)
+		{
+			return false;
+		}
+		int yaw = client.getCameraYawTarget();
+		return Math.abs(EyeMove.angle(yawToShown(yaw), yaw)) > TURNED_AWAY_JAU14 || Math.abs(unitsTo(shown) - framedUnits) > WALKED_UNITS;
+	}
+
+	void follow(long now)
+	{
+		units = unitsTo(shown);
+		yawSpring = new Spring(client.getCameraYawTarget());
+		sizeSpring = new Spring(EyeMove.size(zoom, units + EyeCameraDriver.LEAN_BACK_UNITS));
+		pitchSpring = new Spring(client.getCameraPitchTarget());
+		autoWriter.reset();
+		lastFrameNanos = now;
+	}
+
+	private void stopFollowing()
+	{
+		yawSpring = null;
 	}
 
 	boolean isTiltYours()
@@ -113,7 +150,7 @@ class CloseUp
 
 	boolean isOver()
 	{
-		return on && (interrupted || conversation.isOver() || !config.dialogueCloseUp());
+		return on && (interrupted || conversation.isOver() || !config.dialogueCloseUp() || unitsTo(shown) > FARTHEST_UNITS);
 	}
 
 	void begin(Glide glide, int zoomNow, long now)
@@ -156,6 +193,7 @@ class CloseUp
 			sizePerMs = glideSize(glide, now) - glideSize(glide, before);
 			pitchPerMs = glide.exactPitch(now) - glide.exactPitch(before);
 		}
+		stopFollowing();
 		move = new EyeMove(sizeNow, sizePerMs, client.getCameraPitchTarget(), pitchPerMs, yaw, goalYaw, lengthMs, now);
 		tiltIsYours = false;
 		zoom = zoomNow;
@@ -182,6 +220,7 @@ class CloseUp
 		save();
 		on = false;
 		move = null;
+		stopFollowing();
 		turning = false;
 		autoWriter.reset();
 	}
@@ -189,6 +228,7 @@ class CloseUp
 	void playerSteers()
 	{
 		tiltIsYours = true;
+		stopFollowing();
 		stopTurning();
 	}
 
@@ -216,16 +256,59 @@ class CloseUp
 		}
 	}
 
-	/** One frame of the way there or back. */
 	void advance(Glide glide, int ownZoom, int ownPitch, long now)
+	{
+		if (isFollowing())
+		{
+			advanceFollowing(now);
+		}
+		else
+		{
+			advanceMove(glide, ownZoom, ownPitch, now);
+		}
+		lastFrameNanos = now;
+	}
+
+	private Framing frameThem()
+	{
+		units = unitsTo(shown);
+		framedUnits = units;
+		Framing framing = CloseUpFraming.of(zoom, client.getScale(), client.getViewportHeight(), units, shown.getLogicalHeight());
+		framedZoom = framing.zoom;
+		return framing;
+	}
+
+	private void advanceFollowing(long now)
+	{
+		double seconds = (now - lastFrameNanos) / 1_000_000_000.0;
+		Framing framing = frameThem();
+		int goalZoom = FirstPersonPlugin.withinEyeZoom(framing.zoom + closeness);
+		double distance = units + EyeCameraDriver.LEAN_BACK_UNITS;
+		zoom = FirstPersonPlugin.withinEyeZoom(EyeMove.zoom(sizeSpring.follow(EyeMove.size(goalZoom, distance), seconds), distance));
+		pitch = pitchSpring.follow(framing.pitch, seconds);
+
+		int yaw = client.getCameraYawTarget();
+		int goalYaw = yawToShown(yaw);
+		double springYaw = yawSpring.value();
+		double wanted = yawSpring.follow(springYaw + EyeMove.angle(goalYaw, Math.floorMod((int) Math.round(springYaw), AutoCameraWriter.JAU14_FULL_CIRCLE)), seconds);
+		if (!autoWriter.turnInEyeView(Math.floorMod((int) Math.round(wanted), AutoCameraWriter.JAU14_FULL_CIRCLE), seconds))
+		{
+			playerSteers();
+		}
+		else if (client.getCameraYawTarget() == goalYaw && zoom == goalZoom && Math.round(pitch) == framing.pitch)
+		{
+			stopFollowing();
+			stopTurning();
+		}
+	}
+
+	private void advanceMove(Glide glide, int ownZoom, int ownPitch, long now)
 	{
 		int goalZoom = ownZoom;
 		int goalPitch = ownPitch;
 		if (on)
 		{
-			units = unitsTo(shown);
-			Framing framing = CloseUpFraming.of(zoom, client.getScale(), client.getViewportHeight(), units, shown.getLogicalHeight());
-			framedZoom = framing.zoom;
+			Framing framing = frameThem();
 			goalZoom = FirstPersonPlugin.withinEyeZoom(framing.zoom + closeness);
 			goalPitch = framing.pitch;
 		}
@@ -236,7 +319,6 @@ class CloseUp
 		{
 			turn(now);
 		}
-		lastFrameNanos = now;
 		if (move.isDone(now) && !turning)
 		{
 			move = null;

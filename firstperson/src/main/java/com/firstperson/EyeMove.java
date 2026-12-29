@@ -68,7 +68,7 @@ final class EyeMove
 		return Math.floorMod((int) Math.round(yaw + new Curve(0, turn, 0).at(timeFraction(nowNanos))), AutoCameraWriter.JAU14_FULL_CIRCLE);
 	}
 
-	private static int angle(int to, int from)
+	static int angle(int to, int from)
 	{
 		return FirstPersonPlugin.signedCircularDiff(to, from, AutoCameraWriter.JAU14_FULL_CIRCLE);
 	}

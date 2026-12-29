@@ -380,7 +380,7 @@ public class DialogueCloseUpTest
 		assertStays("your line", framed, () -> says(InterfaceID.ChatRight.UNIVERSE, FakeClient.visibleWidget()), 3000);
 		assertStays("a menu", framed, () -> says(InterfaceID.Chatmenu.OPTIONS, FakeClient.visibleWidget()), 3000);
 		assertStays("someone else", framed, () -> speaks(WidgetModelType.NPC_CHATHEAD, 55), 3000);
-		assertStays("they walk about", framed, () -> man.east = TILE, 1000);
+		assertStays("they shift their weight", framed, () -> man.east = 15, 1000);
 		assertStays("a gap", framed, this::silence, 1100);
 		assertStays("the same one again", framed, () -> speaks(man), 3000);
 	}
@@ -392,6 +392,112 @@ public class DialogueCloseUpTest
 		assertEquals(when + ": zoom", framed[0], rig.game.zoom);
 		assertEquals(when + ": tilt", framed[1], rig.game.pitchTarget);
 		assertEquals(when + ": direction", framed[2], rig.game.yawTarget);
+	}
+
+	/** One tile a game tick, as they walk. */
+	private void walk(int tilesEast, int tilesNorth, Runnable eachFrame)
+	{
+		int tiles = Math.max(Math.abs(tilesEast), Math.abs(tilesNorth));
+		int frames = tiles * 30;
+		int east = man.east;
+		int north = man.north;
+		for (int i = 1; i <= frames; i++)
+		{
+			man.east = east + tilesEast * TILE * i / frames;
+			man.north = north + tilesNorth * TILE * i / frames;
+			rig.playMs(20);
+			eachFrame.run();
+		}
+	}
+
+	private double degreesOffCentre()
+	{
+		double bearing = Math.toDegrees(Math.atan2(-man.east, man.north));
+		double off = bearing - rig.game.yawTarget / DEGREE;
+		return Math.abs(off - 360 * Math.round(off / 360));
+	}
+
+	@Test
+	public void followsThemWhenTheyWalk() throws Exception
+	{
+		int[][] walks = {{1, 0}, {0, 2}, {-2, 1}, {2, -2}};
+		for (int[] walk : walks)
+		{
+			inEyeView();
+			man.north = 2 * TILE;
+			closeUpOnTheMan();
+			int[] yaw = {rig.game.yawTarget};
+			walk(walk[0], walk[1], () ->
+			{
+				assertTrue("in view, " + degreesOffCentre() + " degrees off", degreesOffCentre() < 20);
+				int turned = Math.abs(FirstPersonPlugin.signedCircularDiff(rig.game.yawTarget, yaw[0], 16384));
+				assertTrue("calmly, " + turned, turned <= 160 * DEGREE * 0.02 + 1);
+				yaw[0] = rig.game.yawTarget;
+			});
+			rig.playMs(2000);
+			assertEquals("faces them", 0, degreesOffCentre(), 0.2);
+			assertEquals("head", HEAD_LINE, onScreen(man.height, Math.hypot(man.east, man.north)), 6);
+			int[] framed = {rig.game.zoom, rig.game.pitchTarget, rig.game.yawTarget};
+			assertStays("then rests", framed, () -> { }, 1000);
+		}
+	}
+
+	@Test
+	public void setsOffGentlyWhenTheyWalk()
+	{
+		man.north = 2 * TILE;
+		closeUpOnTheMan();
+		int[] before = {rig.game.yawTarget, 0};
+		walk(1, 0, () ->
+		{
+			int speed = Math.abs(FirstPersonPlugin.signedCircularDiff(rig.game.yawTarget, before[0], 16384));
+			assertTrue("from " + before[1] + " to " + speed, Math.abs(speed - before[1]) < 1.2 * DEGREE * 0.5);
+			before[0] = rig.game.yawTarget;
+			before[1] = speed;
+		});
+	}
+
+	@Test
+	public void followsWithTheClosenessYouScrolledTo()
+	{
+		closeUpOnTheMan();
+		rig.game.zoomTo(rig.game.zoom - 100);
+		rig.playMs(100);
+		walk(0, 1, () -> { });
+		rig.playMs(2000);
+		int followed = rig.game.zoom;
+		silence();
+		rig.playMs(2000);
+		assertEquals(-100, (int) rig.get("firstperson", "dialogueCloseness", Integer.class));
+		speaks(man);
+		rig.playMs(1500);
+		assertEquals("as a close-up starting there", rig.game.zoom, followed, 2);
+	}
+
+	@Test
+	public void followsNobodyOnceYouLookAround() throws Exception
+	{
+		closeUpOnTheMan();
+		rig.lookDownFor(10);
+		int[] yours = {rig.game.zoom, rig.game.pitchTarget, rig.game.yawTarget};
+		assertStays("before they walk", yours, () -> man.east = TILE, 1000);
+
+		inEyeView();
+		closeUpOnTheMan();
+		walk(1, 0, () -> { });
+		rig.lookDownFor(10);
+		int[] during = {rig.game.zoom, rig.game.pitchTarget, rig.game.yawTarget};
+		assertStays("while following", during, () -> man.east = 2 * TILE, 1000);
+	}
+
+	@Test
+	public void letsThemGoWhenTheyWalkFarAway()
+	{
+		closeUpOnTheMan();
+		walk(0, 5, () -> { });
+		rig.playMs(1500);
+		assertEquals(OWN_ZOOM, rig.game.zoom);
+		assertEquals(OWN_LOOK_HEIGHT, rig.game.pitchTarget);
 	}
 
 	@Test

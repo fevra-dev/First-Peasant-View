@@ -166,6 +166,19 @@ which ADR-0002 rule 3 forbids. It is one now.
 *Dialogue closeness* is a number of zoom steps added to the worked-out zoom, from -400 to 400. The rules are tested in `DialogueCloseUpTest`, and rule 10 by
 `firstperson/semgrep/adr-0005-no-dialogue-text.yaml`. Not yet played in the client.
 
+## Addendum, 2026-12-29: played, and it now follows them
+
+The operator played it: "it seemed to work tho, good work!", and "note that npcs can walk away after we zoom in on them" `[operator]`.
+
+**This changes the last part of rule 3 ("it does not follow an NPC that wanders").** The camera rests until they have moved 9 degrees aside or a third of a
+tile nearer or farther, then eases after them, turning, tilting and zooming, and rests again. It never turns faster than 160 degrees a second. Looking around
+ends the following for that conversation. More than 5 tiles away counts as the end of the close-up.
+
+Why holding still was wrong `[measured]`, client log and screenshots of 00:33: Cadmus walked off and the view stayed on his back. The operator tapped the key,
+which ends the close-up (rule 6), and eye view's own zoom was later saved as 663 instead of 320, probably zoomed in by hand `[assumed]`. That is the fault this
+ADR set out to remove. If it happens again although the camera now follows, look at rule 6 next: coming back to the eyes in the same conversation could
+bring the close-up back.
+
 ## Output Schema Impact
 
 **Schema Change Type:** none
