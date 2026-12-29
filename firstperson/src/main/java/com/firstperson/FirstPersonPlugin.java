@@ -420,6 +420,10 @@ public class FirstPersonPlugin extends Plugin
 		{
 			letGo(release, nowMs);
 		}
+		if (reach == Reach.HELD && eyeKey.isHold(nowForKeysMs()))
+		{
+			lookHandler.setReachLook(true);
+		}
 	}
 
 	private void eyeKeyPressed(long nowMs)
@@ -461,6 +465,7 @@ public class FirstPersonPlugin extends Plugin
 		{
 			reach = Reach.TAPPED;
 			lookHandler.setReachLook(false);
+			glide.bendTowards(new Framing(orbitZoomNow(), orbitPitch, EyeCameraDriver.orbitDistance(orbitPitch)), nanoClock.getAsLong());
 		}
 		else if (onTheWayOut)
 		{
@@ -638,7 +643,6 @@ public class FirstPersonPlugin extends Plugin
 		}
 		reach = Reach.HELD;
 		reachStartNanos = now;
-		lookHandler.setReachLook(true);
 	}
 
 	private void turnBackIn(long now)
@@ -674,7 +678,7 @@ public class FirstPersonPlugin extends Plugin
 		lookHandler.setReachLook(false);
 	}
 
-	/** After a tap: from the reach to the player's own camera. */
+	/** After a tap that outlasted the way out: from the reach to the player's own camera. */
 	private void beginEase(long now)
 	{
 		lookHandler.setReachLook(false);
@@ -736,7 +740,9 @@ public class FirstPersonPlugin extends Plugin
 			allowZoomUpTo(Math.max(EYE_ZOOM_MAX, currentZoom()));
 			if (reach == Reach.TAPPED)
 			{
-				beginEase(now);
+				settleUntilMs = System.currentTimeMillis() + FirstPersonMouseHandler.SETTLE_MS;
+				endReach();
+				applyOrbitZoom();
 			}
 			return;
 		}

@@ -446,6 +446,17 @@ Eye zoom 128, *Glide* Slow, *Look sensitivity* 10, *Lock zoom* off, *Relax pitch
   Soft landing, Rush). The ease after a tap now takes as long as the way out, so it matches the speed. **Afterwards, remove the ones nobody picks.**
 - **Slower glides make the swallowed inventory clicks worse:** up to 0.6 s on Slowest. Task 8 fixes that.
 
+### Field notes: second session, 2026-12-28 from 21:10
+
+- `[operator]` *Slower* feels best, with *Smooth* or *Gentle*. The styles were hard to tell apart, because a tap zoomed out twice. `[measured]` 103 taps,
+  no failed frame. Two causes, both fixed:
+  - the camera went to the reach framing (zoom 666) and then eased to the player's own. A tap is now one movement.
+  - the cursor steered from the first moment of the press, so a tap swung the view: from tilt 470 to 708 after 97 ms, 855 after 139 ms, 1063 after
+    197 ms. It now steers once the press is a hold.
+- **Still to do after the next session:** the operator picks a style; then remove the other styles and Slowest, and make the picks the defaults.
+- `[operator]` Asked about a set zoom in dialogues. `[measured]` The close-ups of Dr Ford (21:23:45 to 21:26:04) were made by scrolling eye view to
+  zoom 621, tilt 470. That also became the saved eye view zoom, so monsters are close up too. Not built: it needs an ADR (ADR-0003 rule 4).
+
 ---
 
 ### Task 5b: Optionally hide players in the way while `3` is held

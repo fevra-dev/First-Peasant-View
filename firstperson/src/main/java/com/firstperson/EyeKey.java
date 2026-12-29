@@ -43,13 +43,18 @@ final class EyeKey
 	{
 		if (isDown())
 		{
-			release = clicked || nowMs - pressedMs >= TAP_MS ? Release.HOLD : Release.TAP;
+			release = isHold(nowMs) ? Release.HOLD : Release.TAP;
 		}
 		if (press == Press.WAITING_FOR_HOLD)
 		{
 			press = Press.NONE;
 		}
 		held = false;
+	}
+
+	synchronized boolean isHold(long nowMs)
+	{
+		return isDown() && (clicked || nowMs - pressedMs >= TAP_MS);
 	}
 
 	synchronized void clickLanded()

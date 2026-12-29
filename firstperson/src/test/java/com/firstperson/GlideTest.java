@@ -93,7 +93,7 @@ public class GlideTest
 	{
 		assertEquals(when + " zoom", expected.zoom, glide.zoom(now));
 		assertEquals(when + " pitch", expected.pitch, glide.pitch(now));
-		assertEquals(when + " progress", expected == EYE ? 1 : 0, glide.progress(now), 0);
+		assertEquals(when + " progress", glide.isOutward() == glide.isDone(now) ? 0 : 1, glide.progress(now), 0);
 	}
 
 	@Test
@@ -147,6 +147,65 @@ public class GlideTest
 				assertEquals(style + " zoom", zoom, glide.zoom(turn), 1);
 			}
 		}
+	}
+
+	@Test
+	public void bendingGoesStraightToTheOtherCameraWithoutAJump()
+	{
+		for (GlideStyle style : GlideStyle.values())
+		{
+			for (int turnMs : new int[] {0, 30, 100, 200, 239})
+			{
+				for (Framing own : new Framing[] {new Framing(300, 300, 850), new Framing(600, 300, 850), new Framing(1000, 1500, 1150), EYE, ORBIT})
+				{
+					assertBends(style, turnMs, own);
+				}
+			}
+		}
+	}
+
+	private static void assertBends(GlideStyle style, int turnMs, Framing own)
+	{
+		String which = style + " at " + turnMs + " ms to " + own.zoom;
+		Glide glide = glide(GlideSpeed.SLOW, style, true);
+		long turn = after(turnMs);
+		int zoom = glide.zoom(turn);
+		int pitch = glide.pitch(turn);
+		glide.bendTowards(own, turn);
+		assertEquals(which, zoom, glide.zoom(turn), 1);
+		assertEquals(which, pitch, glide.pitch(turn), 1);
+		boolean tiltsDown = own.pitch > pitch;
+		int last = pitch;
+		for (int ms = turnMs; ms <= 240; ms += 5)
+		{
+			int now = glide.pitch(after(ms));
+			assertTrue(which + " tilts one way, at " + ms, tiltsDown ? now >= last && now <= own.pitch : now <= last && now >= own.pitch);
+			last = now;
+		}
+		assertFalse(which, glide.isDone(after(239)));
+		assertTrue(which, glide.isDone(after(240)));
+		assertAt(which, own, glide, after(240));
+
+		glide = glide(GlideSpeed.SLOW, style, true);
+		glide.bendTowards(own, turn);
+		long back = after(turnMs + (240 - turnMs) / 2);
+		zoom = glide.zoom(back);
+		pitch = glide.pitch(back);
+		glide.reverse(back);
+		assertEquals(which + " and back", zoom, glide.zoom(back), 1);
+		assertEquals(which + " and back", pitch, glide.pitch(back), 1);
+		assertAt(which + " and back", EYE, glide, after(1000));
+	}
+
+	@Test
+	public void bendingKeepsTheSpeedItHas()
+	{
+		Glide glide = glide(GlideSpeed.SLOW, true);
+		double before = glide.pitch(after(100)) - glide.pitch(after(90));
+		glide.bendTowards(new Framing(600, 1500, 1150), after(100));
+		double next = glide.pitch(after(110)) - glide.pitch(after(100));
+		assertTrue("moving, " + before, Math.abs(before) > 10);
+		assertEquals(before, next, Math.abs(before) * 0.35);
 	}
 
 	@Test

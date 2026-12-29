@@ -118,9 +118,11 @@ The engine draws with an angle it settles after our last chance to write, so the
 - Pressing `3` in eye view starts the glide out at once. Released within 300 ms it was a tap, and you stay out. Held longer, letting go
   brings you back. A click that lands on something during the press makes it a reach, however short it was.
 - Scene clicks during the glide out are swallowed, so an early attack click cannot turn into a walk.
-- **After a tap,** zoom and tilt ease, as long as the way out takes, from the reach framing to the player's own, as saved on entering eye view. If the plugin
+- **A tap is one movement.** Let go on the way out and the camera bends towards the player's own, arriving when it would have anyway. Only a
+  tap that outlasts the way out (possible on Quick, Normal and Slow) still has two parts, as follows.
+- **After such a tap,** zoom and tilt ease, as long as the way out takes, from the reach framing to the player's own, as saved on entering eye view. If the plugin
   was started with `3`, that is the plugin's normal camera with its own settings. `[operator]` Confirmed.
-- While it is held, the cursor steers as with the look key.
+- Once the press is a hold (300 ms, or a click), the cursor steers as with the look key. Before that it may be a tap, which must not swing the view.
 - The reach camera tilts to at least pitch 400 (about 9° down). That is 2.3 tiles closer than at 1024 and aims higher up the monster.
 - The zoom is the smaller of two: the one that keeps the target the same size, and the largest that keeps its head in view. The target is
   whoever you are fighting; without one, assume 200 units away and 240 tall.

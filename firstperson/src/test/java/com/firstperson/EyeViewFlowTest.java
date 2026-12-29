@@ -1122,7 +1122,6 @@ public class EyeViewFlowTest
 		assertEquals("in eye view", 128, rig.game.zoom);
 		rig.tapEyeKey();
 		rig.passMs(150);
-		rig.passMs(150);
 		assertView(ORBIT, rig);
 		assertEquals("back at Closeness", 1034, rig.game.zoom);
 		rig.playMs(200);
@@ -1255,8 +1254,9 @@ public class EyeViewFlowTest
 		rig.pressToggleKey();
 		rig.game.pitchTarget = 900;
 		rig.pressEyeKey();
-		rig.tapEyeKey();
+		rig.eyeKeyDown();
 		rig.passMs(150);
+		rig.eyeKeyUp();
 		rig.passMs(50);
 		assertTrue("easing, " + rig.game.zoom, rig.game.zoom < 690);
 		rig.pressEyeKey();
@@ -1371,7 +1371,7 @@ public class EyeViewFlowTest
 		rig = in(EYE);
 		assertFalse("the cursor does nothing in eye view", rig.cursorSteers());
 		rig.eyeKeyDown();
-		rig.passMs(150);
+		rig.passMs(300);
 		assertTrue("steers while held", rig.cursorSteers());
 		rig.passMs(400);
 		rig.eyeKeyUp();
@@ -1386,11 +1386,90 @@ public class EyeViewFlowTest
 		assertTrue("the look key was on and still is", rig.cursorSteers());
 
 		rig = in(EYE);
+		rig.set("firstperson", "glideSpeed", GlideSpeed.SLOWER);
 		rig.eyeKeyDown();
-		rig.passMs(50);
-		assertTrue("on the way out", rig.cursorSteers());
+		rig.passMs(299);
+		assertFalse("it may still be a tap", rig.cursorSteers());
+		rig.passMs(1);
+		assertView("a hold, on the way out", EYE, rig);
+		assertTrue("a hold, on the way out", rig.cursorSteers());
+	}
+
+	@Test
+	public void aTapIsOneMovementToYourOwnCamera() throws Exception
+	{
+		for (GlideStyle style : List.of(GlideStyle.SMOOTH, GlideStyle.GENTLE, GlideStyle.SOFT_LANDING))
+		{
+			for (int ownZoom : new int[] {300, 500, 790})
+			{
+				String which = style + " to " + ownZoom;
+				PluginRig rig = zoomedTo(ownZoom);
+				rig.set("firstperson", "glideSpeed", GlideSpeed.SLOWER);
+				rig.set("firstperson", "glideStyle", style);
+				rig.pressToggleKey();
+				rig.game.pitchTarget = 300;
+				rig.tapEyeKey();
+				rig.passMs(GlideSpeed.SLOWER.inMs);
+				assertView(which, EYE, rig);
+
+				rig.eyeKeyDown();
+				rig.passMs(60);
+				rig.eyeKeyUp();
+				List<Double> sizes = new ArrayList<>();
+				for (int ms = 80; ms <= 380; ms += 20)
+				{
+					sizes.add(sizeOfSomethingClose(rig));
+					rig.passMs(20);
+				}
+				sizes.add(sizeOfSomethingClose(rig));
+				assertChangesOneWay(which, sizes);
+				assertView(which + " still on the way", EYE, rig);
+				rig.passMs(20);
+				assertView(which + " in the time of one way out", ORBIT, rig);
+				assertEquals(which, ownZoom, rig.game.zoom);
+				assertEquals(which, 300, rig.game.pitchTarget);
+				rig.passMs(400);
+				assertView(which + " and that was all", ORBIT, rig);
+				assertEquals(which, ownZoom, rig.game.zoom);
+				assertEquals(which, 300, rig.game.pitchTarget);
+			}
+		}
+	}
+
+	private static double sizeOfSomethingClose(PluginRig rig)
+	{
+		return rig.game.zoom * Glide.LOG_SCALE_PER_ZOOM - Math.log(200 + cameraToEyeUnits(rig));
+	}
+
+	private static void assertChangesOneWay(String which, List<Double> sizes)
+	{
+		double direction = Math.signum(sizes.get(sizes.size() - 1) - sizes.get(0));
+		for (int i = 1; i < sizes.size(); i++)
+		{
+			double change = (sizes.get(i) - sizes.get(i - 1)) * direction;
+			assertTrue(which + " turns back at step " + i + ": " + sizes, change > -0.02);
+		}
+	}
+
+	@Test
+	public void lettingGoDoesNotMakeTheCameraJump() throws Exception
+	{
+		rig = in(EYE);
+		rig.set("firstperson", "glideSpeed", GlideSpeed.SLOWER);
+		rig.eyeKeyDown();
+		rig.passMs(200);
+		int zoom = rig.game.zoom;
+		int pitch = rig.game.pitchTarget;
 		rig.eyeKeyUp();
-		assertFalse("not after a tap", rig.cursorSteers());
+		assertEquals(zoom, rig.game.zoom, 1);
+		assertEquals(pitch, rig.game.pitchTarget, 1);
+		rig.passMs(100);
+		zoom = rig.game.zoom;
+		rig.tapEyeKey();
+		assertEquals("turning round after a tap", zoom, rig.game.zoom, 1);
+		rig.passMs(650);
+		assertView(EYE, rig);
+		assertEquals(128, rig.game.zoom);
 	}
 
 	@Test
@@ -1422,15 +1501,16 @@ public class EyeViewFlowTest
 	}
 
 	@Test
-	public void theEaseAfterATapTakesAsLongAsTheWayOut() throws Exception
+	public void aTapThatOutlastsTheWayOutEasesForAsLongAgain() throws Exception
 	{
-		for (GlideSpeed speed : List.of(GlideSpeed.QUICK, GlideSpeed.SLOWEST))
+		for (GlideSpeed speed : List.of(GlideSpeed.QUICK, GlideSpeed.SLOW))
 		{
 			PluginRig rig = in(EYE);
 			rig.set("firstperson", "glideSpeed", speed);
-			rig.tapEyeKey();
+			rig.eyeKeyDown();
 			rig.passMs(speed.outMs);
 			assertView(speed.name(), ORBIT, rig);
+			rig.eyeKeyUp();
 			rig.passMs(speed.outMs / 2);
 			assertTrue(speed + " still easing, " + rig.game.zoom, rig.game.zoom < 1000);
 			rig.passMs(speed.outMs / 2);
@@ -1505,7 +1585,6 @@ public class EyeViewFlowTest
 		rig.eyeKeyUp();
 		rig.passMs(250);
 		rig.tapEyeKey();
-		rig.passMs(150);
 		rig.passMs(150);
 		assertEquals("eased to Closeness first", 1034, rig.game.zoom);
 		rig.playMs(200);
@@ -1602,6 +1681,7 @@ public class EyeViewFlowTest
 			"cutscene", rig -> rig.game.varbits.put(VarbitID.CUTSCENE_STATUS, 1),
 			"error", rig ->
 			{
+				rig.passMs(150);
 				rig.frame();
 				rig.game.failNext("getMouseCanvasPosition");
 			},
