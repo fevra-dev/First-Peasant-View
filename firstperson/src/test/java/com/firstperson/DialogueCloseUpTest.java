@@ -5,6 +5,7 @@ import static com.firstperson.CameraStateMachine.CamState.ORBIT;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import java.awt.event.KeyEvent;
@@ -749,6 +750,7 @@ public class DialogueCloseUpTest
 			rig.playMs(2000);
 			assertEquals(EYE, rig.plugin.getCameraState());
 			assertStays("as before", framed, () -> { }, 100);
+			assertNull("you never scrolled", rig.get("firstperson", "dialogueCloseness", Integer.class));
 		}
 	}
 

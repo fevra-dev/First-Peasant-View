@@ -2,14 +2,11 @@ package com.firstperson;
 
 import com.firstperson.FirstPersonConfig.DamageLook;
 import java.awt.AlphaComposite;
-import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Composite;
 import java.awt.FontMetrics;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
-import java.awt.RenderingHints;
-import java.awt.Stroke;
 import java.awt.image.BufferedImage;
 import java.util.ArrayDeque;
 import java.util.Deque;
@@ -28,8 +25,6 @@ class DamageTaken
 	private static final int RISE = 26;
 	private static final int NUMBER_SPACING = 18;
 	private static final int SPLAT_SPACING = 26;
-	private static final int RING_WIDE = 40;
-	private static final int RING_NARROW = 26;
 	private static final double EDGE_SHARE_OF_HEIGHT = 0.14;
 	private static final double EDGE_FAINTEST = 0.2;
 	private static final double EDGE_STRONGEST = 0.6;
@@ -90,10 +85,10 @@ class DamageTaken
 			case EDGES:
 				drawEdges(graphics, view, hitpoints, nowMs);
 				break;
-			case RING:
-				drawRing(graphics, view, hits.getFirst(), nowMs);
+			case OFF:
 				break;
 			default:
+				HitAroundCrosshair.draw(graphics, view.x + view.width / 2, view.y + view.height / 2, look, hits.getFirst(), hitpoints, nowMs);
 		}
 	}
 
@@ -128,7 +123,7 @@ class DamageTaken
 		drawNumber(graphics, hit, x, y + graphics.getFontMetrics().getAscent() / 2, Color.WHITE, opacity, graphics.getFontMetrics());
 	}
 
-	private static void drawNumber(Graphics2D graphics, Hit hit, int x, int y, Color color, double opacity)
+	static void drawNumber(Graphics2D graphics, Hit hit, int x, int y, Color color, double opacity)
 	{
 		graphics.setFont(FontManager.getRunescapeBoldFont());
 		drawNumber(graphics, hit, x, y, color, opacity, graphics.getFontMetrics());
@@ -149,7 +144,7 @@ class DamageTaken
 		double strongest = 0;
 		for (Hit hit : hits)
 		{
-			strongest = Math.max(strongest, hit.weight(hitpoints) * hit.opacity(nowMs));
+			strongest = Math.max(strongest, edgeStrength(hit, hitpoints) * hit.opacity(nowMs));
 		}
 		if (edges == null || edges.getWidth() != view.width || edges.getHeight() != view.height)
 		{
@@ -163,6 +158,11 @@ class DamageTaken
 		copyEdges(graphics, view, 0, depth, depth, view.height - depth);
 		copyEdges(graphics, view, view.width - depth, depth, view.width, view.height - depth);
 		graphics.setComposite(before);
+	}
+
+	private static double edgeStrength(Hit hit, int hitpoints)
+	{
+		return hit.isBlock() ? 0 : EDGE_FAINTEST + (EDGE_STRONGEST - EDGE_FAINTEST) * hit.share(hitpoints);
 	}
 
 	private void copyEdges(Graphics2D graphics, Rectangle view, int left, int top, int right, int bottom)
@@ -192,25 +192,7 @@ class DamageTaken
 		return (int) (height * EDGE_SHARE_OF_HEIGHT);
 	}
 
-	private static void drawRing(Graphics2D graphics, Rectangle view, Hit hit, long nowMs)
-	{
-		int x = view.x + view.width / 2;
-		int y = view.y + view.height / 2;
-		int radius = (int) Math.round(RING_WIDE + (RING_NARROW - RING_WIDE) * hit.age(nowMs));
-		double opacity = hit.opacity(nowMs);
-		Stroke before = graphics.getStroke();
-		graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-		graphics.setStroke(new BasicStroke(4));
-		graphics.setColor(Palette.withAlpha(Palette.WARM_BLACK, (int) (opacity * 90)));
-		graphics.drawOval(x - radius, y - radius, radius * 2, radius * 2);
-		graphics.setStroke(new BasicStroke(2));
-		graphics.setColor(Palette.withAlpha(hit.color(), (int) (opacity * 230)));
-		graphics.drawOval(x - radius, y - radius, radius * 2, radius * 2);
-		graphics.setStroke(before);
-		drawNumber(graphics, hit, x, y + RING_WIDE + NUMBER_SPACING, hit.color(), opacity);
-	}
-
-	private static final class Hit
+	static final class Hit
 	{
 		private static final double FADES_FROM = 0.55;
 
@@ -223,35 +205,30 @@ class DamageTaken
 			this.atMs = atMs;
 		}
 
-		private boolean isBlock()
+		boolean isBlock()
 		{
 			return amount == 0;
 		}
 
-		private Color color()
+		Color color()
 		{
 			return isBlock() ? Palette.BLOCK_BLUE : Palette.SIGNAL_RED;
 		}
 
-		private double age(long nowMs)
+		double age(long nowMs)
 		{
 			return Math.max(0, Math.min(1, (nowMs - atMs) / (double) LIFE_MS));
 		}
 
-		private double opacity(long nowMs)
+		double opacity(long nowMs)
 		{
 			return Math.min(1, (1 - age(nowMs)) / (1 - FADES_FROM));
 		}
 
-		/** Half your hitpoints at once is as strong as it gets. */
-		private double weight(int hitpoints)
+		/** From 0 for a block to 1: half your hitpoints at once is as strong as it gets. */
+		double share(int hitpoints)
 		{
-			if (isBlock())
-			{
-				return 0;
-			}
-			double share = Math.min(1, 2.0 * amount / Math.max(1, hitpoints));
-			return EDGE_FAINTEST + (EDGE_STRONGEST - EDGE_FAINTEST) * share;
+			return Math.min(1, 2.0 * amount / Math.max(1, hitpoints));
 		}
 	}
 }

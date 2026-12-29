@@ -10,6 +10,10 @@ import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
 import java.awt.image.BufferedImage;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Set;
+import java.util.function.Predicate;
 import net.runelite.api.HitsplatID;
 import net.runelite.api.gameval.SpriteID;
 import org.junit.Test;
@@ -20,6 +24,7 @@ public class DamageTakenTest
 	private static final int MIDDLE_X = VIEW.x + VIEW.width / 2;
 	private static final int MIDDLE_Y = VIEW.y + VIEW.height / 2;
 	private static final int HITPOINTS = 80;
+	private static final Set<DamageLook> AROUND_THE_CROSSHAIR = EnumSet.range(DamageLook.RING, DamageLook.LINE);
 	private static final Color GAME_RED = new Color(200, 0, 1);
 	private static final Color GAME_BLUE = new Color(0, 1, 200);
 
@@ -94,12 +99,54 @@ public class DamageTakenTest
 	}
 
 	@Test
-	public void theRingLeavesTheCrosshairFree()
+	public void looksAroundTheCrosshairLeaveItFreeAndStayNearIt()
 	{
-		damage.add(HitsplatID.DAMAGE_ME, 9, 1000);
-		BufferedImage image = draw(DamageLook.RING, 1100);
-		assertTrue(isEmpty(image, new Rectangle(MIDDLE_X - 8, MIDDLE_Y - 8, 16, 16)));
-		assertTrue(!isEmpty(image, new Rectangle(MIDDLE_X - 60, MIDDLE_Y - 60, 120, 120)));
+		for (DamageLook look : AROUND_THE_CROSSHAIR)
+		{
+			for (int amount : new int[]{0, 1, 9, 99})
+			{
+				for (long age = 0; age < DamageTaken.LIFE_MS; age += 50)
+				{
+					BufferedImage image = drawFresh(look, amount, age);
+					String when = look + " " + amount + " after " + age;
+					assertTrue(when, isEmpty(image, new Rectangle(MIDDLE_X - 8, MIDDLE_Y - 8, 16, 16)));
+					int all = drawnPixels(image);
+					assertEquals(when, all, drawnPixels(image.getSubimage(MIDDLE_X - 75, MIDDLE_Y - 75, 150, 150)));
+				}
+			}
+		}
+	}
+
+	@Test
+	public void redIsDamageAndBlueIsABlock()
+	{
+		for (DamageLook look : AROUND_THE_CROSSHAIR)
+		{
+			assertTrue(look + " hit", reddish(drawFresh(look, 9, 200)) > 0);
+			assertEquals(look + " hit", 0, bluish(drawFresh(look, 9, 200)));
+			assertTrue(look + " block", bluish(drawFresh(look, 0, 200)) > 0);
+			assertEquals(look + " block", 0, reddish(drawFresh(look, 0, 200)));
+		}
+	}
+
+	@Test
+	public void aBiggerHitShowsMore()
+	{
+		for (DamageLook look : List.of(DamageLook.ENSO, DamageLook.RIPPLE, DamageLook.DIAL, DamageLook.DOT, DamageLook.LINE))
+		{
+			int small = reddish(drawFresh(look, 2, 400));
+			int middling = reddish(drawFresh(look, 20, 400));
+			int half = reddish(drawFresh(look, HITPOINTS / 2, 400));
+			assertTrue(look + ": " + small + ", " + middling + ", " + half, small * 1.1 < middling && middling * 1.1 < half);
+		}
+	}
+
+	@Test
+	public void aBlockedSealIsOnlyItsOutline()
+	{
+		int inked = reddish(drawFresh(DamageLook.SEAL, 9, 200));
+		int outline = bluish(drawFresh(DamageLook.SEAL, 0, 200));
+		assertTrue(outline + " of " + inked, outline > 0 && outline * 2 < inked);
 	}
 
 	@Test
@@ -144,6 +191,33 @@ public class DamageTakenTest
 		DamageTaken fresh = new DamageTaken(id -> null);
 		fresh.add(HitsplatID.DAMAGE_ME, amount, 1000);
 		return alpha(draw(fresh, DamageLook.EDGES, 1100), VIEW.x, MIDDLE_Y);
+	}
+
+	private static BufferedImage drawFresh(DamageLook look, int amount, long ageMs)
+	{
+		DamageTaken fresh = new DamageTaken(id -> null);
+		fresh.add(amount == 0 ? HitsplatID.BLOCK_ME : HitsplatID.DAMAGE_ME, amount, 1000);
+		return draw(fresh, look, 1000 + ageMs);
+	}
+
+	private static int reddish(BufferedImage image)
+	{
+		return pixelsWhere(image, color -> color.getRed() > color.getBlue() + 60);
+	}
+
+	private static int bluish(BufferedImage image)
+	{
+		return pixelsWhere(image, color -> color.getBlue() > color.getRed() + 30);
+	}
+
+	private static int pixelsWhere(BufferedImage image, Predicate<Color> wanted)
+	{
+		int found = 0;
+		for (int rgb : image.getRGB(0, 0, image.getWidth(), image.getHeight(), null, 0, image.getWidth()))
+		{
+			found += rgb >>> 24 > 60 && wanted.test(new Color(rgb)) ? 1 : 0;
+		}
+		return found;
 	}
 
 	private BufferedImage draw(DamageLook look, long nowMs)

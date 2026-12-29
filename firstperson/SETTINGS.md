@@ -68,8 +68,20 @@ You cannot enter eye view during a cutscene, only leave it. The minimap does not
 |---|---|
 | **Crosshair** | A dot in the middle, a ring in eye view. |
 | **Action label** | Names what a click would do, next to the cursor. Core *Tooltips* does the same: use one of them. |
-| **Damage taken** | How you see the hits you take. *Number* and *Splat*: at the bottom of the screen, as a number or as the game's own splat. *Edges*: the sides of the screen turn red, more for a bigger hit, and not at all for a block. *Ring*: closes around the crosshair, with the number below it. |
+| **Damage taken** | How you see the hits you take. *Number* and *Splat*: at the bottom of the screen, as a number or as the game's own splat. *Edges*: the sides of the screen turn red, more for a bigger hit, and not at all for a block. The others show the latest hit around the crosshair, red for damage and blue for a block. |
 | **Hide your character** | Only on your own screen. In eye view your character is always hidden. |
+
+**The looks around the crosshair.** "Big" means compared with your own hitpoints: half of them in one hit is the most a look can show.
+
+| Look | What you see |
+|---|---|
+| **Ring** | A circle that closes in, with the number. |
+| **Enso** | A circle in one brush stroke, left open. A bigger hit is a heavier brush. |
+| **Ripple** | Rings spreading as from a drop in water: one for a small hit, up to three for a big one. |
+| **Seal** | A small red stamp with the number in it. A block is only its outline. |
+| **Dial** | A scale. The marks that light up show how big the hit is. |
+| **Dot** | One dot and no number. Its size is the hit. |
+| **Line** | A line that closes to its middle. Its length is the hit. |
 
 ## Advanced
 

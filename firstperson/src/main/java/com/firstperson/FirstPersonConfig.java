@@ -29,7 +29,13 @@ public interface FirstPersonConfig extends Config
 		NUMBER,
 		SPLAT,
 		EDGES,
-		RING
+		RING,
+		ENSO,
+		RIPPLE,
+		SEAL,
+		DIAL,
+		DOT,
+		LINE
 	}
 
 	@ConfigSection(
@@ -371,7 +377,7 @@ public interface FirstPersonConfig extends Config
 	@ConfigItem(
 		keyName = "damageLook",
 		name = "Damage taken",
-		description = "Number and Splat: at the bottom. Edges: the screen turns red at the sides.<br>Ring: around the crosshair",
+		description = "Number and Splat: at the bottom. Edges: the screen turns red at the sides.<br>The others: around the crosshair, for the latest hit",
 		section = onScreen,
 		position = 2
 	)
