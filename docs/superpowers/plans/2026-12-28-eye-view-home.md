@@ -328,6 +328,20 @@ Eye zoom 128, *Glide* Slow, *Lock zoom* off, *Relax pitch* off, *Face opponent* 
 - `[operator]` Asked to pick up items by clicking in eye view. ADR-0003 rule 5 stays: taking an item is world interaction in a detached
   camera. Reaching covers it, so Task 8 must test that a click on a ground item makes a short press a reach.
 
+**Second and third runs, the same evening.** Recording and script: `round6-arrows.log.gz` and `arrows.py` in the evidence folder.
+
+- `[operator]` After b088a24, "all looked good, no clipping either". Before it, all four arrow keys shook around hills. That commit made the
+  plugin turn the camera whichever way *left looks left* is set; the game's own arrow keys no longer do.
+- `[measured]` While steering, no frame turned or tilted back against the one before, in either view, standing or moving. In eye
+  view the camera was 63 units from the eyes in the middle case, and within 72 in 95% of frames. The suspected lift of the tilt over slopes did not show up in the normal camera.
+- `[operator]` "Osman on the corner of my screen", near the scimitar seller. `[measured]` Those three screenshots were at eye zoom 128, the
+  widest lens, looking 26 degrees down; talking to Osman, which looked good, was at 339. `[assumed]` The leaning figure is wide-lens
+  stretch, and the grey wedge in the bottom left corner is ground the game does not draw that far to the side. Not changed: 128 is what
+  shows a giant's head.
+- `[operator]` The eye view key does nothing in a dialogue, and `` ` `` was suggested instead of `3`. Changing the key is not enough, because
+  ADR-0003 rule 3 gives every key to the game there. Proposed, **not approved**: let it through unless it is a digit or space, or a typing
+  box is open. That needs a new ADR.
+
 ---
 
 ### Task 5: Hold `3` to reach, tap to stay out
