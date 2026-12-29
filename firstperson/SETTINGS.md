@@ -1,123 +1,98 @@
-# First Peasant View — Settings Guide
+# First Peasant View: settings
 
-Every option the plugin has, what it actually does under the hood, and
-how to tune it. The plugin never moves you, never clicks for you, and
-never touches game state — everything here is camera and display only.
+The plugin moves the camera and draws on the screen. It never moves you, clicks for you or sends anything to the game.
 
-## Mode & camera
+There are two cameras. In **eye view** you look through your character's eyes and can walk, but not click on anyone. The **normal view** is the game's
+own camera, moved in close, and is the one you act with. The eye view key goes between them.
 
-| Setting | What it does |
-|---|---|
-| **Toggle key** | Enters/leaves first-person mode. On entry: zoom pushes to your Closeness value, the pitch target levels to a near-horizon 300 JAU14 (measured from real play — an earlier "the engine floors pitch at 1024" claim was simply wrong; live readouts show actual pitch reaching ~115), and the HUD (compass, vitals, crosshair) appears. On exit everything restores, including your previous zoom. |
-| **Face opponent on attack** | When combat starts, the camera pans smoothly (160°/sec, hold-to-look feel) to face what you engaged, tracking its live position — attack from range and you'll still end up facing it when you arrive. Cancels instantly on any manual camera input, hands off once aligned, and by design can never snap back after the kill (the turn is many small steps, never one far-away jump for the engine to revert). |
-| **Closeness** | How narrow the orbit view is while *Lock zoom* is on; see below. Applies **live**, or when you leave eye view if you change it there. |
-| **Lock zoom to closest** | Keeps the zoom pushed in. Turn off if you want first-person HUD/controls but normal scroll-zoom. |
-| **Relax pitch limit** | Extends how far the camera can pitch *top-down* (overhead). It does **not** let you look flatter than the engine's floor, so it does nothing useful for first-person. Safe to leave off. |
+Settings apply at once, except those for the normal view: change them in eye view and they apply when you leave it.
 
-### Closeness is field of view
-
-The number is the engine's **zoom scalar**, and it works like a camera
-lens: higher is a narrower view, lower is a wider one. It does not move
-the camera. Measured in eye view on 2026-12-28: at 235, 500 and 235
-again, the camera stayed exactly 24 units from the eye (128 units = 1
-tile). Earlier versions of this guide described it as distance, and
-read the unchanging distance as an engine limit near 1200. That limit
-was never shown.
-
-In orbit view the camera's distance depends on pitch: the more you look
-down, the farther back it sits.
-
-`117HD near-plane margin` on the same readout: how far the camera is
-from 117HD's clip plane (50 units). Positive/green = no clipping risk.
-
-## Eye view (Phase 1b)
+## Keys
 
 | Setting | What it does |
 |---|---|
-| **Eye view key** | Switches between the orbit view (clickable) and the true eye-level view. In eye view the camera sits at your character's eyes — real first person — but the engine treats it as a spectator camera: **you can walk, by clicking the ground or the minimap, but not click NPCs or objects**. The minimap does not follow you there: it stays where you entered eye view. The crosshair becomes an open ring to say so. Pick a key you never type, such as `` ` ``: it also works while you talk to someone. A number key or space does not, because it answers the dialogue. In boxes you type in, and on the bank PIN pad, every key goes to the game. You cannot enter eye view during a cutscene, only leave it. |
-| **Glide** | How fast the camera travels between the normal view and your eyes: Off (a cut), Quick, Normal, Slow, Slower, Slowest. The slower it is, the longer an attack takes: clicks, also on your inventory, wait until the camera has arrived (0.15 s on Normal, 0.6 s on Slowest). |
-| **Glide style** | How it moves on the way. **Smooth** starts and stops evenly. **Gentle** is softer at both ends. **Soft landing** leaves at once and slows into place. **Rush** widens the view on the way, so the world rushes past. |
-| **Sensitivity while reaching** | How fast the cursor turns the view while you hold the eye view key. Same scale as Look sensitivity, set apart from it. |
-| **Drop eye view on combat** | Combat returns you to the clickable view automatically — whether you attacked, something targeted you, or you took damage. The face-opponent turn then orients the fight. |
-| **Drop eye view on click** | A left-click on the scene in eye view switches back to orbit. That click is spent on the switch; the next one interacts normally. Turn this off to click-to-walk in eye view. **Minimap clicks are exempt** and walk you without leaving eye view. |
-| **Eye view closeness** | Field of view in eye view (default 250, lower is wider). Applies live. Leaving eye view gives back the orbit zoom you had before. |
-| **Return to eye view after combat** | A few seconds after a combat-triggered drop ends, eye view resumes. Only combat drops auto-return — click and cutscene drops stay in orbit until you switch back. |
-| **Orbit camera collision** | In orbit view, walls between the camera and you slowly pull the zoom in, then ease back. Retamed after the sixth session (it used to cycle and fight you): slower windows, gentler steps, and a strict budget — at most 4 interventions per minute, then it stands down. Pull-in only. |
-| **Indoor pitch assist** | The escalation the old guard did automatically: when pull-in bottoms out and the view is still blocked, gently raise pitch until it clears. **Off by default** — the sixth session found automatic pitch movement fights the player. |
-| **Show own hitsplats** | Damage you take rises and fades bottom-center, and the vitals HP bar flashes red — replaces the overhead hitsplats you can't see with your model hidden. |
-| **Guard clicks after view switch** | Absorbs scene clicks for ~0.4s after leaving eye view while the camera is still travelling (amber crosshair dot) — prevents clicking the wrong thing mid-flight. Passive; nothing is ever clicked for you. |
+| **First person** | Turns first person on and off. Turning it off gives you back your own zoom. |
+| **Eye view** | Hold it to lean out, click, and let go to return. Tap it to stay out. From the normal view, press it to go to your eyes. |
+| **Look around** | Lets the cursor turn the camera, like a controller stick: the further from the middle, the faster. |
+| **Hold or toggle** | *Hold*: you look around while the key is down. *Toggle*: press once to start and again to stop. |
 
-**Sixth-session retune (2026-07-18):** Look mode now defaults to
-**Toggle** — steering with the cursor while clicking normally "felt
-the most natural for first person" and is the intended core play
-style; eye view stays the optional keybound extra. Closeness's floor
-dropped 896 → **512** (vanilla default distance): the old floor read
-as "always zoomed in too far" with no way out.
+**Choosing keys.** Letters and numbers also appear in the chat line. For *Eye view*, pick a key you never type, such as `` ` ``: it then works while you
+talk to someone too. A number or space does not, because it answers the dialogue. In boxes you type in, and on the bank PIN pad, every key goes to
+the game. Avoid Alt, which RuneLite uses to move overlays.
 
-**Known incompatibility:** Zoinkwiz's "First Person" plugin also
-drives the mode-1 camera per frame. Running both makes them fight;
-this plugin detects the fight, stands down to orbit, and logs a
-`[FPV]` conflict line. Run one or the other.
-
-## Look (hold-to-look steering)
+## Eye view
 
 | Setting | What it does |
 |---|---|
-| **Hold to look** | The steering key. While held, cursor offset from screen center turns the camera like a controller stick. Release = cursor is a normal mouse again. |
-| **Look mode** | *Hold* = steer only while the key is down. *Toggle* = tap to enter look mode, tap to leave — no held key. Try Toggle if holding feels like work. |
-| **Look sensitivity** | Max turn rate at full deflection. 3 (default) = 54°/sec; 10 = 180°/sec. Chosen by feel in-client; the original calculated default (5 → 90°/sec) matched prior art but felt too fast in the hand. |
-| **Look deadzone (px)** | Dead radius around center before any turning. Stops drift while clicking near the middle of the screen. |
-| **Look radius (px)** | Cursor distance from center for maximum turn rate. Between deadzone and radius, response follows a 1.6-power curve: small offsets = fine aim, edge = full speed. |
-| **Arrow keys: left looks left** | On: left looks left and up looks up, in both views. Off: the other way round, as in the normal game, where the arrows circle the camera around you. The turn is equally smooth either way. |
-| **Invert look yaw / pitch** | Flip horizontal / vertical steering. Defaults: cursor left looks left, cursor up looks up. |
-| **Show look radius** | Draws the deadzone and max-rate rings plus the amber steering dot while looking. Good for learning the feel; turn off once it's muscle memory. |
+| **Zoom** | Higher is closer, lower shows more. Scrolling in eye view changes it too, and it is remembered. |
+| **Glide between views** | The camera travels to your eyes in 0.65 s and back out in 0.4 s. Off: it jumps. Clicks wait until the camera is out, so off is the fastest way to attack. |
+| **Leave on click** | Clicking the scene goes to the normal view. That click is used up, the next one acts. The minimap is not affected. With this off, a click on the ground walks there. |
 
-**Key advice:** adjacent movement-hand keys work well (e.g. toggle `1`,
-look `2`). Bare letters/numbers also type into the chat entry line —
-harmless but visible. **Avoid Alt**: RuneLite uses Alt-drag to move
-overlays (including this plugin's cards).
+You cannot enter eye view during a cutscene, only leave it. The minimap does not follow you in eye view: it stays where you entered.
 
-**WASD camera keys:** the opt-in already exists — RuneLite's core
-**Key Remapping** plugin ships *disabled by default*; enabling it is
-one toggle in the plugin list. It was evaluated for absorption into
-this plugin (operator request) and deliberately rejected after reading
-its source: WASD remapping isn't a key swap, it's a chat-locking
-subsystem — script callbacks intercepting the chatbox, a
-"Press Enter to Chat" typing state machine, dialog/bank-pin/world-map
-guards — and a copy of it here would fight the original whenever both
-were enabled. Key Remapping for coarse turning + this plugin's
-hold/toggle-look for aiming is the intended full control scheme.
-
-## HUD
+## Looking around
 
 | Setting | What it does |
 |---|---|
-| **Show compass strip** | The heading tape at top-center. Fixed amber caret = where you point; letters slide under it. Reads the *actual* camera, so it stays truthful even in cutscenes. |
-| **Show nearby on compass** | Actors marked on the strip by direction: **white** = other players, **red** = attackable NPCs, **yellow** = everything else. 25-tile range, nearer = brighter, threats drawn on top. First-person surrenders peripheral vision; this is the replacement. |
-| **Show crosshair** | The small center dot (paper on a dark backing disc — visible on bright sky and dark floors without glow). |
-| **Show vitals card** | Your name, combat level, and four bars — hitpoints (green, red at ≤25%), prayer (cyan), run energy (yellow), special attack (teal; shown regardless of weapon since the client exposes no honest way to know if the wielded weapon can spend it); in combat, your opponent's name, level, and health (numbers like `38/70` where max HP is known from RuneLite's NPC dataset, a percentage where it isn't — players, unlisted NPCs). 3-second linger after combat. **Alt-drag it anywhere.** Overlaps with the mainline *Opponent Information* plugin — run one, not both. |
-| **Show action label** | Quiet label near the cursor naming what a left-click would do ("Chop down Tree") — the crosshair-label concept from the UX mockups. Reads the client's own live menu, so it can't disagree with what a click actually does. Silent for plain walking/cancel, while the right-click menu is open, and while steering with hold-to-look. Overlaps with the core *Tooltips* plugin — run one, not both. |
-| **Show aim tile** / **Aim tile range** | Highlights the walkable tile your camera faces, up to N tiles ahead, stopping at walls. Informational only — you still click to walk. |
-| **Hide own model** | Your character (body, gear, weapon, nameplate) isn't drawn while active. Same mechanism as Entity Hider's "hide local player" — pure draw filter, other players still see you, clicking/combat unaffected. |
+| **Look speed** | How fast the look around key turns the camera. 3 is 54° a second, 10 is 180°. |
+| **Lean-out speed** | The same, while you hold the eye view key. |
+| **Invert up and down** | Moving the cursor up looks down. |
+| **Arrow left looks left** | On: the arrow keys turn the way they point. Off: the other way round, as in the normal game. |
+| **Show steering guide** | Two circles while you look around: the camera starts to turn at the inner one and is fastest at the outer one. |
 
-## Diagnostics
+**WASD:** use RuneLite's own **Key Remapping** plugin, which is off by default. It works together with the arrow key setting.
+
+## Normal view
 
 | Setting | What it does |
 |---|---|
-| **Show camera distance debug** | Movable panel: cam-to-eye distance (the Closeness instrument), 117HD near-plane margin, and the override-detector's inputs/verdict. A dev tool, off for normal play. |
+| **Lock zoom** | Keeps the zoom at *Locked zoom*. Off: you scroll as usual. |
+| **Locked zoom** | Higher is closer. 512 is the normal game. |
+| **Wider tilt range** | Lets you look further up and down than the game does. |
+| **Look down indoors** | Raises the camera under a roof, so walls are not in the way. It lets go when you step outside or move the camera yourself. |
 
-The plugin also writes greppable `[FPV]` lines to the client log:
-~1.5s after every Closeness change it logs the measured cam-to-eye
-(so sweeping the slider produces the closeness→distance curve
-automatically), and every override-detector flip logs when it fired
-and why — which makes the cutscene/agility check a matter of reading
-the log, not watching the screen.
+## Combat
+
+| Setting | What it does |
+|---|---|
+| **In eye view** | What happens to eye view when a fight starts, whoever starts it. *Stay*: nothing. *Leave*: you go to the normal view. *Return*: the same, and you come back 3 seconds after the fight. |
+| **Turn to opponent** | Turns the normal view to whoever you attack and keeps facing them, until you move the camera. |
+| **Zoom** | The normal view eases to this zoom in a fight and back afterwards. 0 turns it off. |
+| **Fit opponent in view** | Zooms out further for tall opponents. |
+
+## On screen
+
+| Setting | What it does |
+|---|---|
+| **Crosshair** | A dot in the middle, a ring in eye view. |
+| **Action label** | Names what a click would do, next to the cursor. Core *Tooltips* does the same: use one of them. |
+| **Vitals card** | Hitpoints, prayer, run energy and special attack, and your opponent in a fight. Alt-drag to move it. Core *Opponent Information* overlaps with it: use one of them. |
+| **Damage taken** | Shows hits on you at the bottom of the screen, where you can see them. |
+| **Compass** | The direction you are looking, at the top of the screen. |
+| **Nearby on compass** | Marks who is around you, up to 25 tiles: players white, attackable NPCs red, everyone else yellow. |
+| **Aim tile** | Marks the tile you are facing, up to 11 tiles away. You still click it yourself. |
+| **Hide your character** | Only on your own screen. In eye view your character is always hidden. |
+
+## Advanced
+
+| Setting | What it does |
+|---|---|
+| **Zoom in past walls** | When something is between the camera and you, the normal view slowly zooms in. Trees and fences count too, so the zoom moves often. |
+| **Camera readout** | Measurements of the camera, for reporting a problem. |
+
+## Good to know
+
+- **Zoom is a lens.** It changes how much you see, and does not move the camera. Measured in eye view on 2026-12-28: at 235 and at 500 the camera stayed
+  exactly as far from the eye.
+- **After you leave eye view,** clicks on the scene are ignored for 0.4 s, while the view is still moving.
+- **Do not run Zoinkwiz's "First Person" at the same time.** Both move the same camera. This plugin notices, and goes to the normal view.
+- **The client log** has a line starting with `[FPV]` for each change of view and zoom.
 
 ## Renderer compatibility
 
 - **CPU renderer**: fully supported.
 - **Base GPU plugin**: supported, and **recommended**. Works on macOS
-  (OpenGL 4.1). It has no field-of-view option; use the closeness
+  (OpenGL 4.1). It has no field-of-view option; use the zoom
   settings above.
 - **117HD**: composes with this plugin in principle (both use shared,
   non-exclusive hooks), **but 117HD itself does not run on Intel
@@ -130,78 +105,23 @@ the log, not watching the screen.
 - Vanilla **"Remove roofs"** (OSRS setting) is worth enabling for
   indoor sightlines.
 
-## Operator roadmap ideas (eighth session, 2026-07-19)
+## Changed on 2026-12-28
 
-Recorded from play, not yet designed — each gets the usual
-research → design → grill pass before code:
+37 settings became 30. Saved values carry over, except for the two marked *new*, which start at their default.
 
-- **Eye-view minimap navigation** as a first-class mode: watch your
-  character in eye view, click the minimap to move. Depends on the
-  live test above. The minimap's own zoom could pair with it
-  (zoomed-in minimap for tight navigation, out for travel).
-- **Minimal circular map** — a clean, Rams-reading minimap: just the
-  circle, no run/wiki/orb chrome. Likely its own Plugin Hub plugin
-  rather than a First Peasant View feature.
-- **Compass strip as a standalone plugin** — the heading tape carries
-  its own weight outside first person; a candidate spin-off.
-- **UI skin pass** — collapsible inventory/chat, translucent panels,
-  blur-on-dark text in RuneScape yellow or paper tones. A separate
-  skin project, not this plugin.
-- **Closeness field notes**: melee combat best ~1052 (1049–1072 band);
-  hilly terrain good at ~723–863; bridge/lookout views good ~863–945
-  cam-to-eye. The combat-zoom default reflects the first; terrain
-  -adaptive closeness is a possible future driver (slope-aware, like
-  the height-aware combat zoom).
-
-## Immersion roadmap (in recommendation order)
-
-1. **Crosshair action label** — straight from the UX mockups ("Chop Oak
-   tree"): the top menu action rendered as a quiet paper label near the
-   cursor. The biggest immersion win available with real APIs; next to
-   build.
-2. **Zero-code wins tonight**: enable the **GPU plugin** and vanilla
-   **"Remove roofs"** for indoor sightlines.
-3. **Auto-exit on combat** toggle — proven pattern from a popular WoW
-   addon ("First Person Adventure Camera"); optional, off by default.
-4. **Subtle vignette** — cheap with `RadialGradientPaint`; only if it
-   serves focus rather than decoration, off by default.
-
-### Phase 1b candidates (real research items, from live play)
-
-**Status 2026-07-18: designed, approved, and BUILT** — spec at
-`../docs/superpowers/specs/2026-07-16-phase1b-true-eye-design.md`,
-ADR-0002, and the "Eye view (Phase 1b)" section above. Camera
-collision → OrbitGuard (pull-in + pitch ladder); true eye placement →
-EYE state (mode 1 focal-point driver, the mode-1 interaction loss
-handled by the hybrid auto-drop design rather than avoided); slope
-handling → resolved by construction (eye height samples the tile per
-frame). Weapon viewmodel remains the open experiment. The items below
-are kept as the original research record.
-
-- **Camera collision / look clamping** (operator idea, and a good one):
-  stop the camera's orbit from passing through walls — when a yaw/pitch
-  change would put the camera inside geometry, clamp it (or pull the
-  camera in closer, the classic MMO resolution) so rooms feel like
-  rooms instead of dollhouses. Needs per-frame camera-position vs.
-  scene-geometry testing and a non-oscillating response policy; the
-  same work also answers wall/tree bleed-through.
-- **True eye placement.** Correctly diagnosed in play: today the camera
-  is still an orbit camera zoomed in with the player hidden, not the
-  player's eyes. Getting the camera AT the eyes means camera mode 1
-  (loses clicking — the Zoinkwiz limitation) or a GPU projection
-  override (117HD-style shader work). The near-plane margin numbers
-  collected this week say the GPU route has room.
-- **Weapon/shield visible while body hidden**: impossible with the
-  current mechanism — the render callback sees the player as ONE
-  composited renderable (body + gear + weapon together), there is no
-  per-part veto. The honest route is a first-person viewmodel:
-  spawning a client-side weapon model near the camera (RuneLiteObject
-  API). Experiment, not commitment.
-- **Slope handling**: on hills the orbit anchors to the player's tile
-  height, so the view reads "looking downhill" oddly. No mode-0 lever
-  exists; noting it as an eye-placement sub-problem, not separately
-  fixable.
-
-Deliberately not planned: head-bob (no API for it), ambient audio
-triggers (the client only exposes existing sound IDs at tile ranges —
-gimmick territory).
+| Was | Now |
+|---|---|
+| Toggle key, Eye view key, Hold to look, Look mode | *Keys*: First person, Eye view, Look around, Hold or toggle |
+| Eye view closeness | *Eye view*: Zoom |
+| Glide, Glide style | *Eye view*: Glide between views (*new*). The other speeds and styles: `docs/ideas/2026-12-28-glide-options.md` |
+| Drop eye view on click | *Eye view*: Leave on click |
+| Drop eye view on combat, Return to eye view after combat | *Combat*: In eye view (*new*) |
+| Look sensitivity, Sensitivity while reaching | *Looking around*: Look speed, Lean-out speed |
+| Lock zoom to closest, Closeness, Relax pitch limit, Indoor overhead view | *Normal view*: Lock zoom, Locked zoom, Wider tilt range, Look down indoors |
+| Face opponent on attack, Combat closeness, Scale combat zoom by target size | *Combat*: Turn to opponent, Zoom, Fit opponent in view |
+| Show own hitsplats, Hide own model | *On screen*: Damage taken, Hide your character |
+| Orbit camera collision, Show camera distance debug | *Advanced*: Zoom in past walls, Camera readout |
+| Look deadzone, Look radius | Fixed at 16 and 240 pixels (the second was 220) |
+| Aim tile range | Fixed at 11 tiles (was 5) |
+| Invert look yaw | Gone: always left for left |
+| Guard clicks after view switch | Always on |

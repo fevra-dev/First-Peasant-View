@@ -3,6 +3,7 @@ package com.firstperson;
 import net.runelite.client.config.Config;
 import net.runelite.client.config.ConfigGroup;
 import net.runelite.client.config.ConfigItem;
+import net.runelite.client.config.ConfigSection;
 import net.runelite.client.config.Keybind;
 import net.runelite.client.config.Range;
 
@@ -15,10 +16,26 @@ public interface FirstPersonConfig extends Config
 		TOGGLE
 	}
 
+	enum CombatView
+	{
+		STAY,
+		LEAVE,
+		RETURN
+	}
+
+	@ConfigSection(
+		name = "Keys",
+		description = "The three keys that do everything",
+		position = 0
+	)
+	String keys = "keys";
+
 	@ConfigItem(
 		keyName = "toggleKey",
-		name = "Toggle key",
-		description = "Hotkey to switch first-person mode on and off. Recommended: F9 or another key OSRS doesn't type into the chatbox (bare letters and numbers work, but also appear in your chat entry line)"
+		name = "First person",
+		description = "Turns first person on and off",
+		section = keys,
+		position = 0
 	)
 	default Keybind toggleKey()
 	{
@@ -26,90 +43,23 @@ public interface FirstPersonConfig extends Config
 	}
 
 	@ConfigItem(
-		keyName = "lockZoom",
-		name = "Lock zoom to closest",
-		description = "Pushes zoom in to the configured closeness while first-person is active"
+		keyName = "eyeViewKey",
+		name = "Eye view",
+		description = "Hold: lean out to click, let go to return. Tap: stay out.<br>Pick a key you never type, such as `",
+		section = keys,
+		position = 1
 	)
-	default boolean lockZoom()
+	default Keybind eyeViewKey()
 	{
-		return true;
-	}
-
-	@Range(min = 512, max = 2800)
-	@ConfigItem(
-		keyName = "zoomCloseness",
-		name = "Closeness",
-		description = "Field of view in the orbit view while Lock zoom is on: higher is narrower, lower is wider. 512 is the vanilla default. Applies live, or when you leave eye view"
-	)
-	default int zoomCloseness()
-	{
-		return 1034;
-	}
-
-	@ConfigItem(
-		keyName = "relaxPitch",
-		name = "Relax pitch limit",
-		description = "Allows the camera to pitch further up and down than the vanilla limit"
-	)
-	default boolean relaxPitch()
-	{
-		return true;
-	}
-
-	@ConfigItem(
-		keyName = "showTileHighlight",
-		name = "Show aim tile",
-		description = "Highlights the walkable tile your camera is aimed at. You still click it yourself to walk"
-	)
-	default boolean showTileHighlight()
-	{
-		return true;
-	}
-
-	@ConfigItem(
-		keyName = "tileHighlightRange",
-		name = "Aim tile range",
-		description = "How many tiles forward to project the aim highlight before stopping"
-	)
-	default int tileHighlightRange()
-	{
-		return 5;
-	}
-
-	@ConfigItem(
-		keyName = "showCrosshair",
-		name = "Show crosshair",
-		description = "Draws a small center-screen dot"
-	)
-	default boolean showCrosshair()
-	{
-		return true;
-	}
-
-	@ConfigItem(
-		keyName = "showCompassStrip",
-		name = "Show compass strip",
-		description = "Heading tape at the top of the screen: a fixed center caret marks where the camera points, cardinal letters slide under it as you turn. Display only"
-	)
-	default boolean showCompassStrip()
-	{
-		return true;
-	}
-
-	@ConfigItem(
-		keyName = "showCompassEntities",
-		name = "Show nearby on compass",
-		description = "Marks nearby actors on the compass strip by direction: other players white, attackable NPCs red, everything else yellow. Range-capped at 25 tiles. Display only, reads the same actor list every minimap already shows"
-	)
-	default boolean showCompassEntities()
-	{
-		return true;
+		return Keybind.NOT_SET;
 	}
 
 	@ConfigItem(
 		keyName = "lookKey",
-		name = "Hold to look",
-		description = "Hold this key for the cursor offset from center to steer the camera. Release and the cursor does nothing, click and walk normally. Pick a comfortable key near your movement hand (2 or C work well; bare keys also type into the chat entry line, harmless but visible). Avoid Alt — RuneLite uses Alt-drag to move overlays like the vitals card"
+		name = "Look around",
+		description = "The cursor turns the camera. Avoid Alt, which moves overlays",
+		section = keys,
+		position = 2
 	)
 	default Keybind lookKey()
 	{
@@ -118,133 +68,30 @@ public interface FirstPersonConfig extends Config
 
 	@ConfigItem(
 		keyName = "lookMode",
-		name = "Look mode",
-		description = "Toggle (default): tap the look key to enter look mode, tap again to leave — steer with the cursor and click normally, the core first-person feel. Hold: steer only while the key is held"
+		name = "Hold or toggle",
+		description = "Hold: looks while you hold it. Toggle: press once to start, again to stop",
+		section = keys,
+		position = 3
 	)
 	default LookMode lookMode()
 	{
-		// TOGGLE promoted to default after the sixth in-client session:
-		// "moving the mouse around and clicking felt the most natural."
 		return LookMode.TOGGLE;
 	}
 
-	@Range(min = 1, max = 10)
-	@ConfigItem(
-		keyName = "lookSensitivity",
-		name = "Look sensitivity",
-		description = "Turn rate at full cursor deflection. Default 3 (~54°/sec at full deflection), with a response curve that keeps small corrections fine"
+	@ConfigSection(
+		name = "Eye view",
+		description = "Seeing through your own eyes. You can walk, but not click on anyone",
+		position = 1
 	)
-	default int lookSensitivity()
-	{
-		return 3;
-	}
-
-	@Range(min = 1, max = 10)
-	@ConfigItem(
-		keyName = "reachSensitivity",
-		name = "Sensitivity while reaching",
-		description = "Turn rate while you hold the eye view key to lean out of eye view. Same scale as Look sensitivity"
-	)
-	default int reachSensitivity()
-	{
-		return 3;
-	}
-
-	@ConfigItem(
-		keyName = "lookDeadzonePixels",
-		name = "Look deadzone (px)",
-		description = "Cursor distance from center before the camera starts turning"
-	)
-	default int lookDeadzonePixels()
-	{
-		return 16;
-	}
-
-	@ConfigItem(
-		keyName = "lookRadiusPixels",
-		name = "Look radius (px)",
-		description = "Cursor distance from center for maximum turn rate"
-	)
-	default int lookRadiusPixels()
-	{
-		return 220;
-	}
-
-	@ConfigItem(
-		keyName = "invertLookPitch",
-		name = "Invert look pitch",
-		description = "Flips up/down"
-	)
-	default boolean invertLookPitch()
-	{
-		return false;
-	}
-
-	@ConfigItem(
-		keyName = "invertLookYaw",
-		name = "Invert look yaw",
-		description = "Flips left/right. Default off: cursor left of center looks left"
-	)
-	default boolean invertLookYaw()
-	{
-		return false;
-	}
-
-	@ConfigItem(
-		keyName = "showLookRadius",
-		name = "Show look radius",
-		description = "Draws the deadzone and max-turn circles while the look key is held"
-	)
-	default boolean showLookRadius()
-	{
-		return true;
-	}
-
-	@ConfigItem(
-		keyName = "faceOpponent",
-		name = "Face opponent on attack",
-		description = "When combat starts, turns the camera to face your opponent — the same gesture as the compass snapping north, so fights open oriented. One turn per engagement; you keep full camera control after"
-	)
-	default boolean faceOpponent()
-	{
-		return true;
-	}
-
-	@ConfigItem(
-		keyName = "showActionLabel",
-		name = "Show action label",
-		description = "Quiet label near the cursor naming what a left-click would do (e.g. 'Chop down Tree'). Hidden for plain walking, while the menu is open, and while steering with hold-to-look. Overlaps with the core Tooltips plugin — run one, not both"
-	)
-	default boolean showActionLabel()
-	{
-		return true;
-	}
-
-	@ConfigItem(
-		keyName = "showVitalsCard",
-		name = "Show vitals card",
-		description = "Quiet card top-left: your hitpoints, prayer, and combat level, plus your opponent's name, level, and health while in combat. Reads only what the game already shows elsewhere"
-	)
-	default boolean showVitalsCard()
-	{
-		return true;
-	}
-
-	@ConfigItem(
-		keyName = "showCameraDistanceDebug",
-		name = "Show camera distance debug",
-		description = "Live readout of camera-to-eye distance against 117HD's near-plane constant. Diagnostic, not a player-facing feature"
-	)
-	default boolean showCameraDistanceDebug()
-	{
-		return false;
-	}
+	String eyeView = "eyeView";
 
 	@Range(min = 128, max = 896)
 	@ConfigItem(
 		keyName = "eyeZoom",
-		name = "Eye view closeness",
-		description = "Field of view in eye view: higher is narrower, lower is wider. Scrolling in eye view changes it too. Applies live. Leaving eye view gives back your orbit zoom"
+		name = "Zoom",
+		description = "Higher is closer. Scrolling in eye view changes it too",
+		section = eyeView,
+		position = 0
 	)
 	default int eyeZoom()
 	{
@@ -254,7 +101,9 @@ public interface FirstPersonConfig extends Config
 	@ConfigItem(
 		keyName = "glide",
 		name = "Glide between views",
-		description = "The camera travels to your eyes and back. Off: it jumps"
+		description = "The camera travels to your eyes and back. Off: it jumps",
+		section = eyeView,
+		position = 1
 	)
 	default boolean glide()
 	{
@@ -262,71 +111,169 @@ public interface FirstPersonConfig extends Config
 	}
 
 	@ConfigItem(
-		keyName = "eyeViewKey",
-		name = "Eye view key",
-		description = "Switches between the interactive orbit view and the true eye-level view (camera mode 1) while first-person is active. In eye view you cannot click NPCs or objects — the crosshair becomes a ring to show it. Pick a key you never type, such as `. Number keys and space do nothing here while a dialogue is open, because they answer it"
-	)
-	default Keybind eyeViewKey()
-	{
-		return Keybind.NOT_SET;
-	}
-
-	@ConfigItem(
-		keyName = "autoDropOnCombat",
-		name = "Drop eye view on combat",
-		description = "Leaves eye view for the clickable orbit view the moment combat starts — whether you attacked, something targeted you, or you took damage"
-	)
-	default boolean autoDropOnCombat()
-	{
-		return false;
-	}
-
-	@ConfigItem(
 		keyName = "autoDropOnClick",
-		name = "Drop eye view on click",
-		description = "A left-click on the game scene while in eye view returns to the orbit view. That click is spent on the switch; the next one interacts normally"
+		name = "Leave on click",
+		description = "Clicking the scene leaves eye view. The next click acts",
+		section = eyeView,
+		position = 2
 	)
 	default boolean autoDropOnClick()
 	{
 		return false;
 	}
 
-	@ConfigItem(
-		keyName = "autoReturnToEye",
-		name = "Return to eye view after combat",
-		description = "After a combat-triggered drop, returns to eye view once the fight has been over for a few seconds. Only combat drops return automatically — leaving eye view by click or during a cutscene stays in orbit until you switch back yourself"
+	@ConfigSection(
+		name = "Looking around",
+		description = "How the camera follows your hand",
+		position = 2
 	)
-	default boolean autoReturnToEye()
+	String looking = "looking";
+
+	@Range(min = 1, max = 10)
+	@ConfigItem(
+		keyName = "lookSensitivity",
+		name = "Look speed",
+		description = "With the look around key",
+		section = looking,
+		position = 0
+	)
+	default int lookSensitivity()
 	{
-		return true;
+		return 3;
+	}
+
+	@Range(min = 1, max = 10)
+	@ConfigItem(
+		keyName = "reachSensitivity",
+		name = "Lean-out speed",
+		description = "The same, while you hold the eye view key",
+		section = looking,
+		position = 1
+	)
+	default int reachSensitivity()
+	{
+		return 3;
 	}
 
 	@ConfigItem(
-		keyName = "orbitGuard",
-		name = "Orbit camera collision",
-		description = "Slowly pulls the zoom in when something blocks the view, then eases back. OFF by default — the seventh session showed trees and fences carry sight-blocking flags too, so it fired constantly in ordinary terrain and read as random zooming. Turn on only if you prefer pull-in over seeing through walls"
+		keyName = "invertLookPitch",
+		name = "Invert up and down",
+		description = "Moving the cursor up looks down",
+		section = looking,
+		position = 2
 	)
-	default boolean orbitGuard()
+	default boolean invertLookPitch()
 	{
 		return false;
 	}
 
 	@ConfigItem(
+		keyName = "arrowKeyLook",
+		name = "Arrow left looks left",
+		description = "Off: the arrow keys turn the other way, as in the normal game",
+		section = looking,
+		position = 3
+	)
+	default boolean arrowKeyLook()
+	{
+		return true;
+	}
+
+	@ConfigItem(
+		keyName = "showLookRadius",
+		name = "Show steering guide",
+		description = "Draws where turning starts and where it is fastest",
+		section = looking,
+		position = 4
+	)
+	default boolean showLookRadius()
+	{
+		return true;
+	}
+
+	@ConfigSection(
+		name = "Normal view",
+		description = "The camera you click with",
+		position = 3
+	)
+	String normalView = "normalView";
+
+	@ConfigItem(
+		keyName = "lockZoom",
+		name = "Lock zoom",
+		description = "Keeps the zoom at the value below. Off: scroll as usual",
+		section = normalView,
+		position = 0
+	)
+	default boolean lockZoom()
+	{
+		return true;
+	}
+
+	@Range(min = 512, max = 2800)
+	@ConfigItem(
+		keyName = "zoomCloseness",
+		name = "Locked zoom",
+		description = "Higher is closer. 512 is the normal game",
+		section = normalView,
+		position = 1
+	)
+	default int zoomCloseness()
+	{
+		return 1034;
+	}
+
+	@ConfigItem(
+		keyName = "relaxPitch",
+		name = "Wider tilt range",
+		description = "Look further up and down than the game allows",
+		section = normalView,
+		position = 2
+	)
+	default boolean relaxPitch()
+	{
+		return true;
+	}
+
+	@ConfigItem(
 		keyName = "indoorOverhead",
-		name = "Indoor overhead view",
-		description = "Inside a building (under a roof), smoothly raises the camera pitch to a high view of the room, so you see your character's space without wall clipping. Hands pitch back the moment you step outside or touch the camera yourself"
+		name = "Look down indoors",
+		description = "Raises the camera under a roof, and lets go when you step out",
+		section = normalView,
+		position = 3
 	)
 	default boolean indoorOverhead()
 	{
 		return true;
 	}
 
-	@ConfigItem(
-		keyName = "arrowKeyLook",
-		name = "Arrow keys: left looks left",
-		description = "On: left looks left and up looks up, in both views. Off: the other way round, as in the normal game, where the arrows circle the camera around you. Works with the core Key Remapping plugin's WASD-to-arrows"
+	@ConfigSection(
+		name = "Combat",
+		description = "What the camera does in a fight",
+		position = 4
 	)
-	default boolean arrowKeyLook()
+	String combat = "combat";
+
+	@ConfigItem(
+		keyName = "combatView",
+		name = "In eye view",
+		description = "Stay: nothing changes. Leave: go to the normal view.<br>Return: leave, and come back after the fight",
+		section = combat,
+		position = 0
+	)
+	default CombatView combatView()
+	{
+		return CombatView.STAY;
+	}
+
+	@ConfigItem(
+		keyName = "faceOpponent",
+		name = "Turn to opponent",
+		description = "Turns the normal view to whoever you attack",
+		section = combat,
+		position = 1
+	)
+	default boolean faceOpponent()
 	{
 		return true;
 	}
@@ -334,8 +281,10 @@ public interface FirstPersonConfig extends Config
 	@Range(min = 0, max = 1207)
 	@ConfigItem(
 		keyName = "combatCloseness",
-		name = "Combat closeness",
-		description = "During combat the zoom eases smoothly to this value, then eases back a few seconds after the fight (1052 measured best against a goblin in the seventh session). 0 turns the feature off"
+		name = "Zoom",
+		description = "Eases the normal view to this zoom in a fight. 0: off",
+		section = combat,
+		position = 2
 	)
 	default int combatCloseness()
 	{
@@ -344,18 +293,65 @@ public interface FirstPersonConfig extends Config
 
 	@ConfigItem(
 		keyName = "combatClosenessAuto",
-		name = "Scale combat zoom by target size",
-		description = "Adjusts the combat zoom by the opponent's height — taller monsters get a farther camera so they fit in frame. The [FPV] log records each computed value for tuning"
+		name = "Fit opponent in view",
+		description = "Zooms out further for tall opponents",
+		section = combat,
+		position = 3
 	)
 	default boolean combatClosenessAuto()
 	{
 		return true;
 	}
 
+	@ConfigSection(
+		name = "On screen",
+		description = "What is drawn over the game, and what is not",
+		position = 5
+	)
+	String onScreen = "onScreen";
+
+	@ConfigItem(
+		keyName = "showCrosshair",
+		name = "Crosshair",
+		description = "A dot in the middle, a ring in eye view",
+		section = onScreen,
+		position = 0
+	)
+	default boolean showCrosshair()
+	{
+		return true;
+	}
+
+	@ConfigItem(
+		keyName = "showActionLabel",
+		name = "Action label",
+		description = "Names what a click would do. Turn it off if you use Tooltips",
+		section = onScreen,
+		position = 1
+	)
+	default boolean showActionLabel()
+	{
+		return true;
+	}
+
+	@ConfigItem(
+		keyName = "showVitalsCard",
+		name = "Vitals card",
+		description = "Your hitpoints, prayer and energy, and your opponent. Alt-drag to move",
+		section = onScreen,
+		position = 2
+	)
+	default boolean showVitalsCard()
+	{
+		return true;
+	}
+
 	@ConfigItem(
 		keyName = "showOwnHitsplats",
-		name = "Show own hitsplats",
-		description = "Damage you take rises and fades at the bottom-center of the viewport, and the vitals card's HP bar flashes — replaces the overhead hitsplats you can't see with your own model hidden or the camera zoomed past them"
+		name = "Damage taken",
+		description = "Shows hits on you at the bottom of the screen",
+		section = onScreen,
+		position = 3
 	)
 	default boolean showOwnHitsplats()
 	{
@@ -363,21 +359,81 @@ public interface FirstPersonConfig extends Config
 	}
 
 	@ConfigItem(
-		keyName = "guardTransitionClicks",
-		name = "Guard clicks after view switch",
-		description = "For a fraction of a second after leaving eye view the camera is still travelling, so a click can land on the wrong thing. This absorbs scene clicks during that window (~0.4s). Passive blocking only — nothing is clicked for you, ever"
+		keyName = "showCompassStrip",
+		name = "Compass",
+		description = "The direction you are looking, at the top",
+		section = onScreen,
+		position = 4
 	)
-	default boolean guardTransitionClicks()
+	default boolean showCompassStrip()
+	{
+		return true;
+	}
+
+	@ConfigItem(
+		keyName = "showCompassEntities",
+		name = "Nearby on compass",
+		description = "Players white, attackable NPCs red, everyone else yellow",
+		section = onScreen,
+		position = 5
+	)
+	default boolean showCompassEntities()
+	{
+		return true;
+	}
+
+	@ConfigItem(
+		keyName = "showTileHighlight",
+		name = "Aim tile",
+		description = "Marks the tile you are facing. You still click it yourself",
+		section = onScreen,
+		position = 6
+	)
+	default boolean showTileHighlight()
 	{
 		return true;
 	}
 
 	@ConfigItem(
 		keyName = "hideOwnModel",
-		name = "Hide own model",
-		description = "Hides your own player model and overhead elements while first-person is active. Same real mechanism as Entity Hider's 'hide local player', doesn't affect clicking, walking, or collision, purely visual. Off by default since it's a bigger visual change than the other options"
+		name = "Hide your character",
+		description = "Only on your screen. Always hidden in eye view",
+		section = onScreen,
+		position = 7
 	)
 	default boolean hideOwnModel()
+	{
+		return false;
+	}
+
+	@ConfigSection(
+		name = "Advanced",
+		description = "Rarely needed",
+		position = 6,
+		closedByDefault = true
+	)
+	String advanced = "advanced";
+
+	@ConfigItem(
+		keyName = "orbitGuard",
+		name = "Zoom in past walls",
+		description = "Trees and fences count as walls too, so the zoom moves often",
+		section = advanced,
+		position = 0
+	)
+	default boolean orbitGuard()
+	{
+		return false;
+	}
+
+	@ConfigItem(
+		keyName = "showCameraDistanceDebug",
+		name = "Camera readout",
+		description = "Measurements, for reporting a problem",
+		section = advanced,
+		position = 1
+	)
+	default boolean showCameraDistanceDebug()
 	{
 		return false;
 	}

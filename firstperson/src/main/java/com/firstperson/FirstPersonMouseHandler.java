@@ -62,7 +62,7 @@ class FirstPersonMouseHandler extends MouseAdapter
 			e.consume();
 			return e;
 		}
-		if (config.guardTransitionClicks() && plugin.isSettlingForInput())
+		if (plugin.isSettlingForInput())
 		{
 			e.consume();
 		}

@@ -95,6 +95,10 @@ class FirstPersonLookHandler implements Runnable, KeyListener
 	private final FirstPersonPlugin plugin;
 	private final FirstPersonConfig config;
 
+	/** How far from the middle the cursor starts to turn the camera, and where it turns fastest. */
+	static final int STILL_PIXELS = 16;
+	static final int FULL_SPEED_PIXELS = 240;
+
 	private boolean lookHeld;
 	private boolean reachLook;
 	private int lastOffsetX;
@@ -236,14 +240,11 @@ class FirstPersonLookHandler implements Runnable, KeyListener
 		int dx = mouse.getX() - centerX;
 		int dy = mouse.getY() - centerY;
 
-		int maxRadius = Math.max(1, config.lookRadiusPixels());
-		int deadzone = Math.min(Math.max(0, config.lookDeadzonePixels()), maxRadius - 1);
+		lastOffsetX = clamp(dx, -FULL_SPEED_PIXELS, FULL_SPEED_PIXELS);
+		lastOffsetY = clamp(dy, -FULL_SPEED_PIXELS, FULL_SPEED_PIXELS);
 
-		lastOffsetX = clamp(dx, -maxRadius, maxRadius);
-		lastOffsetY = clamp(dy, -maxRadius, maxRadius);
-
-		double yawNorm = axisNorm(dx, deadzone, maxRadius);
-		double pitchNorm = axisNorm(dy, deadzone, maxRadius);
+		double yawNorm = axisNorm(dx, STILL_PIXELS, FULL_SPEED_PIXELS);
+		double pitchNorm = axisNorm(dy, STILL_PIXELS, FULL_SPEED_PIXELS);
 
 		// Natural mapping, corrected after the third in-client session:
 		// cursor left of center must turn the VIEW left. Camera yaw
@@ -254,10 +255,6 @@ class FirstPersonLookHandler implements Runnable, KeyListener
 		// backwards in the hand, confirmed by feel. Hence the negation.
 		yawNorm = -yawNorm;
 
-		if (config.invertLookYaw())
-		{
-			yawNorm = -yawNorm;
-		}
 		if (config.invertLookPitch())
 		{
 			pitchNorm = -pitchNorm;

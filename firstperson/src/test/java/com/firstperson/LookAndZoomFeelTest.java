@@ -28,8 +28,6 @@ public class LookAndZoomFeelTest
 	public void setUp() throws Exception
 	{
 		settings.put("lookSensitivity", 10);
-		settings.put("lookRadiusPixels", 240);
-		settings.put("lookDeadzonePixels", 16);
 		settings.put("arrowKeyLook", true);
 
 		plugin = new FirstPersonPlugin();

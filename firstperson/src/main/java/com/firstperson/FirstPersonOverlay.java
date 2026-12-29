@@ -291,8 +291,8 @@ class FirstPersonOverlay extends Overlay
 		int cx = client.getViewportWidth() / 2 + client.getViewportXOffset();
 		int cy = client.getViewportHeight() / 2 + client.getViewportYOffset();
 
-		int radius = Math.max(1, config.lookRadiusPixels());
-		int deadzone = Math.min(Math.max(0, config.lookDeadzonePixels()), radius - 1);
+		int radius = FirstPersonLookHandler.FULL_SPEED_PIXELS;
+		int deadzone = FirstPersonLookHandler.STILL_PIXELS;
 
 		graphics.setColor(Palette.withAlpha(Palette.PAPER, 40));
 		graphics.drawOval(cx - radius, cy - radius, radius * 2, radius * 2);

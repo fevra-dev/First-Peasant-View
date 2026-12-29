@@ -457,7 +457,7 @@ public class EyeViewFlowTest
 		for (int kind = 0; kind < 3; kind++)
 		{
 			PluginRig rig = in(EYE);
-			rig.set("firstperson", "autoDropOnCombat", true);
+			rig.set("firstperson", "combatView", FirstPersonConfig.CombatView.LEAVE);
 			attacks(rig).get(kind).run();
 			assertView("attack " + kind, ORBIT, rig);
 		}
@@ -480,7 +480,7 @@ public class EyeViewFlowTest
 	@Test
 	public void aKeyHeldThroughAnAutomaticExitDoesNothingUntilReleased() throws Exception
 	{
-		rig.set("firstperson", "autoDropOnCombat", true);
+		rig.set("firstperson", "combatView", FirstPersonConfig.CombatView.LEAVE);
 		rig.eyeKeyDown();
 		assertView(EYE, rig);
 		attacks(rig).get(0).run();
@@ -497,7 +497,7 @@ public class EyeViewFlowTest
 	public void aPressOvertakenByAnAutomaticExitDoesNotGoStraightBackIn() throws Exception
 	{
 		rig = in(EYE);
-		rig.set("firstperson", "autoDropOnCombat", true);
+		rig.set("firstperson", "combatView", FirstPersonConfig.CombatView.LEAVE);
 		rig.plugin.eyeKey.pressed(0);
 		attacks(rig).get(0).run();
 		rig.frame();
@@ -631,14 +631,20 @@ public class EyeViewFlowTest
 	@Test
 	public void theAutomaticReturnDoesNotHappenOnABoat() throws Exception
 	{
-		assertView(EYE, returnedAfterAFight(false));
-		assertView(ORBIT, returnedAfterAFight(true));
+		assertView(EYE, afterAFight(FirstPersonConfig.CombatView.RETURN, false));
+		assertView(ORBIT, afterAFight(FirstPersonConfig.CombatView.RETURN, true));
 	}
 
-	private PluginRig returnedAfterAFight(boolean aboard) throws Exception
+	@Test
+	public void leavingInCombatIsForGoodUnlessYouChoseToReturn() throws Exception
+	{
+		assertView(ORBIT, afterAFight(FirstPersonConfig.CombatView.LEAVE, false));
+	}
+
+	private PluginRig afterAFight(FirstPersonConfig.CombatView choice, boolean aboard) throws Exception
 	{
 		PluginRig rig = in(EYE);
-		rig.set("firstperson", "autoDropOnCombat", true);
+		rig.set("firstperson", "combatView", choice);
 		attacks(rig).get(0).run();
 		assertView(ORBIT, rig);
 		rig.game.aboard = aboard;
@@ -651,7 +657,7 @@ public class EyeViewFlowTest
 	@Test
 	public void theAutomaticReturnIsACut() throws Exception
 	{
-		assertEquals(128, returnedAfterAFight(false).game.zoom);
+		assertEquals(128, afterAFight(FirstPersonConfig.CombatView.RETURN, false).game.zoom);
 	}
 
 	private static PluginRig reaching() throws Exception
@@ -1669,7 +1675,7 @@ public class EyeViewFlowTest
 	public void anExitOnTheWayOutBringsHiddenNpcsBack() throws Exception
 	{
 		rig = in(EYE);
-		rig.set("firstperson", "autoDropOnCombat", true);
+		rig.set("firstperson", "combatView", FirstPersonConfig.CombatView.LEAVE);
 		rig.eyeKeyDown();
 		rig.passMs(50);
 		assertFalse(rig.draws(behind(rig)));

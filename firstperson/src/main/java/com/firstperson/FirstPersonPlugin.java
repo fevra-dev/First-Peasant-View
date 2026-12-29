@@ -327,6 +327,7 @@ public class FirstPersonPlugin extends Plugin
 	private boolean combatDropArmed;
 	private long combatQuietSinceMs;
 	private static final long AUTO_RETURN_LINGER_MS = 3000;
+	private static final int AIM_TILE_RANGE = 11;
 
 	// Capture-once invariant (grill finding #10): zoom defaults are
 	// captured exactly once per activation epoch, never on EYE <-> ORBIT
@@ -807,7 +808,7 @@ public class FirstPersonPlugin extends Plugin
 		// Auto-return: combat-triggered drop + combat quiet for the
 		// linger + config on. Combat drops are the ONLY auto-return
 		// anchor (spec: cutscene/click drops stay in ORBIT).
-		if (combatDropArmed && config.autoReturnToEye())
+		if (combatDropArmed && config.combatView() == FirstPersonConfig.CombatView.RETURN)
 		{
 			Player local = client.getLocalPlayer();
 			boolean inCombat = local != null && isCombatWorthy(local.getInteracting());
@@ -1593,7 +1594,7 @@ public class FirstPersonPlugin extends Plugin
 		// Outgoing: we engaged something combat-worthy.
 		if (event.getSource() == local && isCombatWorthy(event.getTarget()))
 		{
-			if (config.autoDropOnCombat())
+			if (config.combatView() != FirstPersonConfig.CombatView.STAY)
 			{
 				dropToOrbit(CameraStateMachine.CamEvent.COMBAT, nowMs, true);
 			}
@@ -1607,7 +1608,7 @@ public class FirstPersonPlugin extends Plugin
 
 		// Incoming: something combat-worthy targeted us.
 		if (event.getTarget() == local && isCombatWorthy(event.getSource())
-			&& config.autoDropOnCombat())
+			&& config.combatView() != FirstPersonConfig.CombatView.STAY)
 		{
 			dropToOrbit(CameraStateMachine.CamEvent.COMBAT, nowMs, true);
 		}
@@ -1630,7 +1631,7 @@ public class FirstPersonPlugin extends Plugin
 		long nowMs = System.currentTimeMillis();
 		recordOwnHit(event.getHitsplat().getAmount(), nowMs);
 
-		if (config.autoDropOnCombat())
+		if (config.combatView() != FirstPersonConfig.CombatView.STAY)
 		{
 			dropToOrbit(CameraStateMachine.CamEvent.COMBAT, nowMs, true);
 		}
@@ -1722,7 +1723,7 @@ public class FirstPersonPlugin extends Plugin
 			client,
 			local.getWorldLocation(),
 			client.getCameraYaw(),
-			config.tileHighlightRange()
+			AIM_TILE_RANGE
 		);
 	}
 
