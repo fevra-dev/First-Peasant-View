@@ -22,6 +22,7 @@ import net.runelite.api.gameval.VarbitID;
 import net.runelite.client.callback.ClientThread;
 import net.runelite.client.callback.RenderCallbackManager;
 import net.runelite.client.config.ConfigManager;
+import net.runelite.client.eventbus.EventBus;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.events.ConfigChanged;
 import net.runelite.client.events.PluginChanged;
@@ -267,6 +268,12 @@ public class FirstPersonPlugin extends Plugin
 
 	@Inject
 	private EyeKeyListener eyeKeyListener;
+
+	@Inject
+	private EventBus eventBus;
+
+	@Inject
+	private DialogueProbe dialogueProbe;
 
 	LongSupplier nanoClock = System::nanoTime;
 	final EyeKey eyeKey = new EyeKey();
@@ -1287,6 +1294,7 @@ public class FirstPersonPlugin extends Plugin
 	@Override
 	protected void startUp()
 	{
+		eventBus.register(dialogueProbe);
 		keyManager.registerKeyListener(toggleListener);
 		keyManager.registerKeyListener(eyeKeyListener);
 		drawManager.registerEveryFrameListener(lookHandler);
@@ -1303,6 +1311,7 @@ public class FirstPersonPlugin extends Plugin
 	@Override
 	protected void shutDown()
 	{
+		eventBus.unregister(dialogueProbe);
 		clientThread.invoke(this::deactivate);
 		pluginEnabled = false;
 		clientThread.invoke(this::applyPitchRelaxer);
