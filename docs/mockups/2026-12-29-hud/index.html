@@ -29,8 +29,8 @@ figure { margin: 0; } figure button { padding: 0; border-color: transparent; wid
     <div id="caption"><h1 id="name"></h1><p id="from"></p></div>
   </section>
   <aside>
-    <div><h2>New batch</h2><div class="list" id="list2"></div></div>
-    <div><h2>First batch</h2><div class="list" id="list"></div></div>
+    <div><h2>Your picks</h2><div class="list" id="listPicks"></div></div>
+    <div><h2>The others</h2><div class="list" id="listOthers"></div></div>
     <div><h2>Try it</h2>
       <label>Hitpoints<input type="range" id="hp" min="0" max="75"></label>
       <label>Prayer<input type="range" id="pray" min="0" max="52"></label>
@@ -45,10 +45,10 @@ figure { margin: 0; } figure button { padding: 0; border-color: transparent; wid
       <label class="check"><input type="checkbox" id="grey">Without colour</label>
     </div>
   </aside>
-  <h2 class="wide">New batch</h2>
-  <section class="grid" id="new" aria-label="New batch"></section>
-  <h2 class="wide">First batch</h2>
-  <section class="grid" id="all" aria-label="First batch"></section>
+  <h2 class="wide">Your picks</h2>
+  <section class="grid" id="gridPicks" aria-label="Your picks"></section>
+  <h2 class="wide">The others</h2>
+  <section class="grid" id="gridOthers" aria-label="The others"></section>
 </main>
 <script src="looks.js"></script>
 <script src="looks2.js"></script>
@@ -56,7 +56,10 @@ figure { margin: 0; } figure button { padding: 0; border-color: transparent; wid
 const W = 1166, H = 871, CX = 583, CY = 436, $ = id => document.getElementById(id);
 const s = { hp: 58, was: 58, hpMax: 75, pray: 38, prayMax: 52, run: 71, runOn: true, prayOn: false, hitAt: -1e9, before: 58, tilt: 0, speed: 0, age: 99, t: 0 };
 const scenes = { inventory: { img: new Image(), chat: 0 }, talking: { img: new Image(), chat: 164 } };
-let look = looks[8], scene = 'inventory', zones = {}, over = null;
+const PICKS = ['diablo', 'vials', 'numerals', 'alcove', 'eyelids', 'orbs', 'carved', 'enso', 'horizon', 'bars'];
+const group = l => PICKS.includes(l.id) ? 'Picks' : 'Others';
+looks.sort((a, b) => (PICKS.indexOf(a.id) + 1 || 99) - (PICKS.indexOf(b.id) + 1 || 99));
+let look = looks[0], scene = 'inventory', zones = {}, over = null;
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 const stage = $('stage'), ratio = Math.min(2, devicePixelRatio || 1); stage.width = W * ratio; stage.height = H * ratio;
 const anchor = () => ({ x: CX, y: H - (scenes[scene].chat ? scenes[scene].chat + 8 : 34), eye: { x: CX, y: CY }, side: { x: 40, y: 230 }, view: { w: W, h: H } });
@@ -77,16 +80,17 @@ function paintMinis() {
   looks.forEach((l, i) => {
     const q = minis[i].getContext('2d'), img = scenes.inventory.img; q.setTransform(ratio, 0, 0, ratio, 0, 0); q.globalAlpha = 1;
     const sample = { ...s, tilt: 0, age: 99, was: s.hp };
-    if (l.view) { q.drawImage(img, 0, 0, 2333, 1743, -36, 0, 440, 330); l.draw(q, { ...sample, hp: 20, was: 20 }, { x: 183, y: 326, view: { w: 366, h: 330 } }); }
+    if (l.wide) { q.drawImage(img, 0, 0, 2333, 1743, 0, 0, 442, 330); q.save(); q.scale(330 / H, 330 / H); l.draw(q, sample, { x: CX, y: H - 34, view: { w: W, h: H } }); q.restore(); }
+    else if (l.view) { q.drawImage(img, 0, 0, 2333, 1743, -36, 0, 440, 330); l.draw(q, { ...sample, hp: 20, was: 20 }, { x: 183, y: 326, view: { w: 366, h: 330 } }); }
     else if (l.side) { q.drawImage(img, 0, 440, 732, 660, 0, 0, 366, 330); l.draw(q, sample, { side: { x: 110, y: 70 } }); }
     else { q.drawImage(img, 800, l.around ? 520 : 1120, 732, 660, 0, 0, 366, 330); l.draw(q, sample, l.around ? { x: 183, y: 0, eye: { x: 183, y: 158 } } : { x: 183, y: 205, eye: { x: 0, y: 0 } }); }
   });
 }
 const minis = [];
 looks.forEach((l, i) => {
-  const b = document.createElement('button'); b.textContent = `${i + 1}  ${l.name}`; b.onclick = () => pick(l); $(i < 8 ? 'list' : 'list2').append(b); l.button = b;
+  const b = document.createElement('button'); b.textContent = `${i + 1}  ${l.name}`; b.onclick = () => pick(l); $('list' + group(l)).append(b); l.button = b;
   const f = document.createElement('figure'), fb = document.createElement('button'), c = document.createElement('canvas'), cap = document.createElement('figcaption');
-  c.width = 366 * ratio; c.height = 330 * ratio; fb.setAttribute('aria-label', l.name); fb.onclick = () => { pick(l); scrollTo({ top: 0, behavior: still.matches ? 'auto' : 'smooth' }); }; cap.textContent = `${i + 1}  ${l.name}${l.view ? ', at 20 hitpoints' : ''}`; fb.append(c); f.append(fb, cap); $(i < 8 ? 'all' : 'new').append(f); minis.push(c);
+  c.width = 366 * ratio; c.height = 330 * ratio; fb.setAttribute('aria-label', l.name); fb.onclick = () => { pick(l); scrollTo({ top: 0, behavior: still.matches ? 'auto' : 'smooth' }); }; cap.textContent = `${i + 1}  ${l.name}${l.view ? ', at 20 hitpoints' : ''}`; fb.append(c); f.append(fb, cap); $('grid' + group(l)).append(f); minis.push(c);
 });
 function pick(l) { look = l; looks.forEach(o => o.button.setAttribute('aria-pressed', o === l)); $('name').textContent = l.name; $('from').textContent = l.from; paint(); }
 function sync() { for (const k of ['hp', 'pray', 'run']) $(k).value = s[k]; }

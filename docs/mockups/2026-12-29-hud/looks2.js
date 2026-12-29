@@ -173,5 +173,34 @@ const second = [
       return { run: [at.x, y], pray: [at.x + 70, y] };
     },
   },
+  {
+    id: 'diablo', name: 'Diablo', from: 'Your CreatureUI pictures: two great orbs with the run energy between them. The right one stands beside the inventory, because the game has the corner', alive: true, wide: true,
+    draw(g, s, at) {
+      const p = parts(s), r = 62, y = at.y - r - 4, L = r + 22, R = at.view.w - 236 - r - 14, mid = (L + R) / 2, bar = y + r - 22;
+      const iron = g.createLinearGradient(0, bar - 12, 0, bar + 12); iron.addColorStop(0, '#5d564b'); iron.addColorStop(.5, '#37322a'); iron.addColorStop(1, '#1d1a15');
+      g.fillStyle = '#0d0b08'; g.fillRect(L, bar - 13, R - L, 26); g.fillStyle = iron; g.fillRect(L, bar - 11, R - L, 22);
+      const from = L + r + 20, wide = R - r - 20 - from; g.fillStyle = '#0d0b08'; g.fillRect(from - 2, bar - 6, wide + 4, 12);
+      g.fillStyle = rgba(p.run.c, p.run.on ? .95 : .45); g.fillRect(from, bar - 4, wide * p.run.v, 8); g.fillStyle = 'rgba(255,255,255,.25)'; g.fillRect(from, bar - 4, wide * p.run.v, 2);
+      g.fillStyle = '#0d0b08'; for (let i = 1; i < 10; i++) g.fillRect(from + wide * i / 10 - 1, bar - 6, 2, 12);
+      poly(g, [[mid - 42, bar], [mid - 30, bar - 17], [mid + 30, bar - 17], [mid + 42, bar], [mid + 30, bar + 17], [mid - 30, bar + 17]], '#0d0b08');
+      poly(g, [[mid - 39, bar], [mid - 28, bar - 15], [mid + 28, bar - 15], [mid + 39, bar], [mid + 28, bar + 15], [mid - 28, bar + 15]], iron);
+      icon.boot(g, mid - 15, bar, 7, p.run.on ? rgba(p.run.c) : rgba(C.paper, .55)); text(g, p.run.n, mid + 11, bar, rgba(C.paper));
+      for (const [q, x] of [[p.hp, L], [p.pray, R]]) {
+        const rim = g.createLinearGradient(x - r, y - r, x + r, y + r); rim.addColorStop(0, '#7d7466'); rim.addColorStop(.45, '#3a352d'); rim.addColorStop(1, '#5a5347');
+        disc(g, x, y, r + 11, '#0d0b08'); disc(g, x, y, r + 9, rim); disc(g, x, y, r + 2, '#0d0b08');
+        for (const a of [35, 90, 145, 215, 270, 325]) { const c = Math.cos(a * Math.PI / 180), d = Math.sin(a * Math.PI / 180), e = (k, z) => [x + k * c - z * d, y + k * d + z * c]; poly(g, [e(r + 13, -9), e(r + 13, 9), e(r - 7, 0)], '#0d0b08'); poly(g, [e(r + 11, -6), e(r + 11, 6), e(r - 3, 0)], '#6b6357'); }
+        g.save(); g.beginPath(); g.arc(x, y, r, 0, T); g.clip(); disc(g, x, y, r, '#14110e');
+        const top = v => y + r - 2 * r * v, tilt = s.tilt * r * .5;
+        const fill = (v, c) => { if (v <= 0) return; g.beginPath(); g.moveTo(x - r, top(v) - tilt); g.quadraticCurveTo(x, top(v) + Math.sin(s.t * 2 + x) * 2, x + r, top(v) + tilt); g.lineTo(x + r, y + r + 40); g.lineTo(x - r, y + r + 40); g.closePath(); g.fillStyle = c; g.fill(); };
+        const deep = g.createRadialGradient(x - r * .2, y - r * .1, r * .1, x, y, r); deep.addColorStop(0, rgba(mix(q.c, [255, 255, 255], q.on ? .4 : .12))); deep.addColorStop(.55, rgba(mix(q.c, [0, 0, 0], q.on ? 0 : .18))); deep.addColorStop(1, rgba(mix(q.c, [0, 0, 0], .72)));
+        if (q.was > q.v) fill(q.was, rgba(C.paper, .75)); fill(q.v, deep);
+        const shine = g.createRadialGradient(x + r * .3, y - r * .48, 0, x + r * .3, y - r * .48, r * .42); shine.addColorStop(0, 'rgba(255,255,255,.6)'); shine.addColorStop(.25, 'rgba(255,255,255,.18)'); shine.addColorStop(1, 'rgba(255,255,255,0)'); disc(g, x, y, r, shine); g.restore();
+        if (q.on) ring(g, x, y, r + 1, 2.5, rgba(mix(q.c, [255, 255, 255], .35)));
+        if (q === p.hp && low(s)) ring(g, x, y, r + 1, 3, '#ff6a5a');
+        text(g, q.n, x, y + 2, '#fff3d0', 32);
+      }
+      return { run: [mid, bar], pray: [R, y] };
+    },
+  },
 ];
 looks.push(...second);
