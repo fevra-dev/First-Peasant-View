@@ -9,6 +9,8 @@ import net.runelite.api.Actor;
 import net.runelite.api.Client;
 import net.runelite.api.Constants;
 import net.runelite.api.GameState;
+import net.runelite.api.Menu;
+import net.runelite.api.MenuEntry;
 import net.runelite.api.NPC;
 import net.runelite.api.Player;
 import net.runelite.api.Point;
@@ -126,6 +128,7 @@ class FakeClient
 			case "getVarcStrValue": return (Integer) args[0] == VarClientID.CHATINPUT ? chatLine : "";
 			case "getFocusedInputFieldWidget": return inputFieldFocused ? visibleWidget() : null;
 			case "getScale": return (int) Math.round(472 * Math.exp(Glide.LOG_SCALE_PER_ZOOM * (zoom - 128)));
+			case "getMenu": return proxy(Menu.class, (menuName, menuArgs) -> new MenuEntry[0]);
 			case "getViewportWidth": return CENTER_X * 2;
 			case "getViewportHeight": return CENTER_Y * 2;
 			case "getMouseCanvasPosition": return new Point(mouseX, mouseY);

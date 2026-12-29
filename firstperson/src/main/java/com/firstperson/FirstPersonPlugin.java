@@ -10,11 +10,9 @@ import net.runelite.api.GameState;
 import net.runelite.api.NPC;
 import net.runelite.api.Player;
 import net.runelite.api.coords.LocalPoint;
-import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.ScriptID;
 import net.runelite.api.events.BeforeRender;
 import net.runelite.api.events.GameStateChanged;
-import net.runelite.api.events.GameTick;
 import net.runelite.api.events.HitsplatApplied;
 import net.runelite.api.events.InteractingChanged;
 import net.runelite.api.gameval.VarClientID;
@@ -26,6 +24,7 @@ import net.runelite.client.eventbus.EventBus;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.events.ConfigChanged;
 import net.runelite.client.events.PluginChanged;
+import net.runelite.client.game.SpriteManager;
 import net.runelite.client.input.KeyManager;
 import net.runelite.client.input.MouseManager;
 import net.runelite.client.plugins.Plugin;
@@ -113,7 +112,7 @@ import net.runelite.client.util.HotkeyListener;
 @Slf4j
 @PluginDescriptor(
 	name = "First Peasant View",
-	description = "First-person camera for OSRS: compass strip, vitals card, hold-to-look. Never moves you, never clicks for you",
+	description = "First-person camera for OSRS: see through your character's eyes, and lean out to click. Never moves you, never clicks for you",
 	tags = {"camera", "first person", "peasant", "immersive"}
 )
 public class FirstPersonPlugin extends Plugin
@@ -228,12 +227,6 @@ public class FirstPersonPlugin extends Plugin
 	private FirstPersonOverlay overlay;
 
 	@Inject
-	private FirstPersonCompassOverlay compassOverlay;
-
-	@Inject
-	private FirstPersonVitalsOverlay vitalsOverlay;
-
-	@Inject
 	private FirstPersonDebugOverlay debugOverlay;
 
 	@Inject
@@ -273,6 +266,9 @@ public class FirstPersonPlugin extends Plugin
 	private EventBus eventBus;
 
 	@Inject
+	private SpriteManager spriteManager;
+
+	@Inject
 	private DialogueProbe dialogueProbe;
 
 	LongSupplier nanoClock = System::nanoTime;
@@ -306,7 +302,7 @@ public class FirstPersonPlugin extends Plugin
 	private int lookHeight = FIRST_LOOK_HEIGHT;
 	private int eyeZoom;
 
-	private WorldPoint aimTile;
+	private final DamageTaken damageTaken = new DamageTaken(id -> spriteManager.getSprite(id, 0));
 
 	private int overrideStreak;
 	private boolean cameraOverridden;
@@ -334,7 +330,6 @@ public class FirstPersonPlugin extends Plugin
 	private boolean combatDropArmed;
 	private long combatQuietSinceMs;
 	private static final long AUTO_RETURN_LINGER_MS = 3000;
-	private static final int AIM_TILE_RANGE = 11;
 
 	// Capture-once invariant (grill finding #10): zoom defaults are
 	// captured exactly once per activation epoch, never on EYE <-> ORBIT
@@ -972,7 +967,6 @@ public class FirstPersonPlugin extends Plugin
 		cameraOverridden = overrideStreak >= OVERRIDE_CONFIRM_FRAMES;
 		if (cameraOverridden && !wasOverridden)
 		{
-			aimTile = null;
 			log.info("[FPV] camera override DETECTED (yaw actual {} target {} diff {})",
 				actualYaw, targetYaw, yawDiff);
 		}
@@ -1300,12 +1294,9 @@ public class FirstPersonPlugin extends Plugin
 		drawManager.registerEveryFrameListener(lookHandler);
 		drawManager.registerEveryFrameListener(overrideTracker);
 		overlayManager.add(overlay);
-		overlayManager.add(compassOverlay);
-		overlayManager.add(vitalsOverlay);
 		overlayManager.add(debugOverlay);
 		pluginEnabled = true;
 		clientThread.invoke(this::applyPitchRelaxer);
-		aimTile = null;
 	}
 
 	@Override
@@ -1322,10 +1313,7 @@ public class FirstPersonPlugin extends Plugin
 		drawManager.unregisterEveryFrameListener(lookHandler);
 		drawManager.unregisterEveryFrameListener(overrideTracker);
 		overlayManager.remove(overlay);
-		overlayManager.remove(compassOverlay);
-		overlayManager.remove(vitalsOverlay);
 		overlayManager.remove(debugOverlay);
-		aimTile = null;
 	}
 
 	private void applyPitchRelaxer()
@@ -1421,7 +1409,6 @@ public class FirstPersonPlugin extends Plugin
 		eyeKey.clear();
 		endReach();
 		cameraOverridden = false;
-		aimTile = null;
 		autoWriter.reset();
 		pendingClickDrop = false;
 		combatDropArmed = false;
@@ -1498,7 +1485,6 @@ public class FirstPersonPlugin extends Plugin
 	{
 		if (event.getGameState() != GameState.LOGGED_IN)
 		{
-			aimTile = null;
 			if (event.getGameState() == GameState.LOGIN_SCREEN || event.getGameState() == GameState.HOPPING)
 			{
 				dropToOrbit(CameraStateMachine.CamEvent.FORCED_EXIT, System.currentTimeMillis(), false);
@@ -1624,7 +1610,7 @@ public class FirstPersonPlugin extends Plugin
 	}
 
 	/**
-	 * Incoming damage. Two consumers: the HUD's own-hitsplat display
+	 * Incoming damage. Two consumers: the display of damage taken
 	 * (sixth-session request — with your model hidden or the camera
 	 * zoomed past it, overhead hitsplats are invisible) and, in EYE,
 	 * the definitive combat auto-drop signal (grill finding #1).
@@ -1638,51 +1624,12 @@ public class FirstPersonPlugin extends Plugin
 		}
 
 		long nowMs = System.currentTimeMillis();
-		recordOwnHit(event.getHitsplat().getAmount(), nowMs);
+		damageTaken.add(event.getHitsplat().getHitsplatType(), event.getHitsplat().getAmount(), nowMs);
 
 		if (config.combatView() != FirstPersonConfig.CombatView.STAY)
 		{
 			dropToOrbit(CameraStateMachine.CamEvent.COMBAT, nowMs, true);
 		}
-	}
-
-	// Own-hitsplat ring buffer for the HUD (client thread writes,
-	// render thread reads — kept tearing-tolerant: a torn read draws
-	// one number a frame late, nothing worse). Each entry: amount,
-	// timestamp ms.
-	static final int OWN_HIT_BUFFER = 5;
-	private final long[][] ownHits = new long[OWN_HIT_BUFFER][2];
-	private int ownHitNext;
-	private volatile long lastOwnHitMs;
-
-	private void recordOwnHit(int amount, long nowMs)
-	{
-		ownHits[ownHitNext][0] = amount;
-		ownHits[ownHitNext][1] = nowMs;
-		ownHitNext = (ownHitNext + 1) % OWN_HIT_BUFFER;
-		lastOwnHitMs = nowMs;
-	}
-
-	/** For the vitals card's HP-bar flash. */
-	long getLastOwnHitMs()
-	{
-		return lastOwnHitMs;
-	}
-
-	/**
-	 * Recent own hits, newest first: [amount, timestampMs] pairs.
-	 * For the bottom-center hitsplat display.
-	 */
-	long[][] getRecentOwnHits()
-	{
-		long[][] out = new long[OWN_HIT_BUFFER][2];
-		for (int i = 0; i < OWN_HIT_BUFFER; i++)
-		{
-			int idx = Math.floorMod(ownHitNext - 1 - i, OWN_HIT_BUFFER);
-			out[i][0] = ownHits[idx][0];
-			out[i][1] = ownHits[idx][1];
-		}
-		return out;
 	}
 
 	/**
@@ -1698,7 +1645,7 @@ public class FirstPersonPlugin extends Plugin
 	/**
 	 * Interacting covers talking, trading, and following too. Only treat
 	 * it as combat if the actor could actually fight: any Player, or an
-	 * NPC with a combat level. Shared with the vitals card.
+	 * NPC with a combat level.
 	 */
 	static boolean isCombatWorthy(Actor actor)
 	{
@@ -1709,36 +1656,9 @@ public class FirstPersonPlugin extends Plugin
 		return actor instanceof Player;
 	}
 
-	@Subscribe
-	public void onGameTick(GameTick event)
+	DamageTaken getDamageTaken()
 	{
-		if (!active || !config.showTileHighlight() || cameraOverridden
-			|| stateMachine.getState() != CameraStateMachine.CamState.ORBIT)
-		{
-			// Aim tile is ORBIT-only (spec HUD): in EYE it reads
-			// correctly but is useless without clicking.
-			aimTile = null;
-			return;
-		}
-
-		Player local = client.getLocalPlayer();
-		if (local == null)
-		{
-			aimTile = null;
-			return;
-		}
-
-		aimTile = TileMath.findAimTile(
-			client,
-			local.getWorldLocation(),
-			client.getCameraYaw(),
-			AIM_TILE_RANGE
-		);
-	}
-
-	WorldPoint getAimTile()
-	{
-		return aimTile;
+		return damageTaken;
 	}
 
 	boolean isCameraOverridden()

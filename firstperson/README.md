@@ -1,8 +1,8 @@
 # First Person, Phase 1
 
 Camera-only first-person view for OSRS via RuneLite. Locks zoom and pitch
-to give a tighter, head-height-ish view, highlights the tile your camera
-is aimed at. Does not move you. Does not click for you.
+to give a tighter, head-height-ish view.
+Does not move you. Does not click for you.
 
 ## Correction, read this first
 
@@ -634,24 +634,9 @@ while the plugin is toggled off.
   of its 4 boolean inputs exhaustively, not a sampled few, confirming
   exactly one combination hides anything and the other 15 all draw.
 
-## Compass strip
+## Compass strip, vitals card and aim tile
 
-`FirstPersonCompassOverlay` (on by default, `showCompassStrip` to turn
-off): the standard FPS heading tape at the top of the viewport. A fixed
-gold caret marks where the camera points; cardinal letters and ticks
-slide under it as you turn, with a fade at the strip's ends. This is
-the first element built from the UX mockups, and the first new code
-built on the corrected compass convention — under the old documented
-convention (yaw 0 = south) it would have shipped showing S while
-facing north, with east and west mirrored.
-
-All of its math is in `CompassMath.java`, pure static functions with no
-RuneLite types, mirrored and tested in `FirstPersonMathTest`
-(`testCompassMath()`, 21 cases): yaw→bearing at all four cardinals,
-wrap-around both ways, the directly-behind edge case, the
-turn-right-tape-slides-left direction check, and the edge-fade curve.
-Display only: it reads `getCameraYaw()` (the actual camera, so it stays
-truthful during a cutscene override) and touches nothing.
+Removed on 2026-12-28. Code and reasons: `docs/archive/2026-12-28-hud`. Older sections of this file still mention them.
 
 ## Why this plugin assumes you already have
 
@@ -704,13 +689,12 @@ only the labels around them flipped, twice, in cancelling ways.
 src/main/java/com/firstperson/
   FirstPersonPlugin.java        toggle, zoom via CAMERA_DO_ZOOM, override detection
   FirstPersonConfig.java        settings panel
-  FirstPersonOverlay.java       tile highlight, crosshair dot, look radius, debug readout
-  FirstPersonCompassOverlay.java  heading tape + nearby-entity markers, on by default
-  CompassMath.java              pure yaw->bearing->strip-position math
+  FirstPersonOverlay.java       crosshair, action label, steering guide, damage taken
+  DamageTaken.java              the hits you take: number, splat, edges or ring
+  CompassMath.java              which way to turn to face an opponent
   Palette.java                  the plugin's entire color vocabulary (Rams/Braun warm tokens)
   FirstPersonLookHandler.java   hold-to-look cursor-offset camera steering
   FirstPersonRenderCallback.java  hides own model, off by default
-  TileMath.java                 yaw -> facing tile, collision check
 src/test/java/com/firstperson/
   FirstPersonPluginTest.java  dev-mode launcher (needs full RuneLite dep)
   FirstPersonMathTest.java    standalone math test suite (zero RuneLite deps)

@@ -9,6 +9,7 @@ import com.google.inject.Provides;
 import java.awt.Container;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
+import java.awt.image.BufferedImage;
 import java.io.File;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
@@ -27,7 +28,7 @@ import net.runelite.client.config.Keybind;
 import net.runelite.client.config.RuneLiteConfig;
 import net.runelite.client.eventbus.EventBus;
 import net.runelite.client.events.PluginChanged;
-import net.runelite.client.game.NPCManager;
+import net.runelite.client.game.SpriteManager;
 import net.runelite.client.input.KeyListener;
 import net.runelite.client.input.KeyManager;
 import net.runelite.client.input.MouseManager;
@@ -61,6 +62,10 @@ class PluginRig
 		plugin.nanoClock = () -> nanos;
 		settings = settingsStore();
 		set("firstperson", "toggleKey", new Keybind(TOGGLE_KEY, 0));
+		set("firstperson", "eyeZoom", 128);
+		set("firstperson", "lockZoom", true);
+		set("firstperson", "zoomCloseness", 1034);
+		set("firstperson", "indoorOverhead", true);
 		bindEyeKey(KeyEvent.VK_3, '3');
 		injector = Guice.createInjector(new AbstractModule()
 		{
@@ -72,7 +77,7 @@ class PluginRig
 				bind(ConfigManager.class).toInstance(settings);
 				bind(OverlayManager.class).toInstance(bare(OverlayManager.class, settings, game.client));
 				bind(TooltipManager.class).toInstance(bare(TooltipManager.class));
-				bind(NPCManager.class).toInstance(bare(NPCManager.class, IDLE_EXECUTOR));
+				bind(SpriteManager.class).toInstance(bare(SpriteManager.class));
 				bind(FirstPersonPlugin.class).toInstance(plugin);
 				bind(CameraPlugin.class).toInstance(cameraPlugin);
 			}
@@ -339,6 +344,18 @@ class PluginRig
 	{
 		game.drawnPitch = Math.max(game.pitchTarget, (int) Math.round(game.pitchFloor));
 		eventBus.post(new BeforeRender());
+	}
+
+	int pixelsDrawnOverTheGame()
+	{
+		BufferedImage screen = new BufferedImage(FakeClient.CENTER_X * 2, FakeClient.CENTER_Y * 2, BufferedImage.TYPE_INT_ARGB);
+		injector.getInstance(FirstPersonOverlay.class).render(screen.createGraphics());
+		int drawn = 0;
+		for (int rgb : screen.getRGB(0, 0, screen.getWidth(), screen.getHeight(), null, 0, screen.getWidth()))
+		{
+			drawn += rgb == 0 ? 0 : 1;
+		}
+		return drawn;
 	}
 
 	boolean draws(Renderable entity)

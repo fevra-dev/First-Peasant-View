@@ -23,6 +23,15 @@ public interface FirstPersonConfig extends Config
 		RETURN
 	}
 
+	enum DamageLook
+	{
+		OFF,
+		NUMBER,
+		SPLAT,
+		EDGES,
+		RING
+	}
+
 	@ConfigSection(
 		name = "Keys",
 		description = "The three keys that do everything",
@@ -75,7 +84,7 @@ public interface FirstPersonConfig extends Config
 	)
 	default LookMode lookMode()
 	{
-		return LookMode.TOGGLE;
+		return LookMode.HOLD;
 	}
 
 	@ConfigSection(
@@ -95,7 +104,7 @@ public interface FirstPersonConfig extends Config
 	)
 	default int eyeZoom()
 	{
-		return 128;
+		return 250;
 	}
 
 	@ConfigItem(
@@ -139,7 +148,7 @@ public interface FirstPersonConfig extends Config
 	)
 	default int lookSensitivity()
 	{
-		return 3;
+		return 10;
 	}
 
 	@Range(min = 1, max = 10)
@@ -152,7 +161,7 @@ public interface FirstPersonConfig extends Config
 	)
 	default int reachSensitivity()
 	{
-		return 3;
+		return 1;
 	}
 
 	@ConfigItem(
@@ -188,7 +197,7 @@ public interface FirstPersonConfig extends Config
 	)
 	default boolean showLookRadius()
 	{
-		return true;
+		return false;
 	}
 
 	@ConfigSection(
@@ -207,7 +216,7 @@ public interface FirstPersonConfig extends Config
 	)
 	default boolean lockZoom()
 	{
-		return true;
+		return false;
 	}
 
 	@Range(min = 512, max = 2800)
@@ -220,7 +229,7 @@ public interface FirstPersonConfig extends Config
 	)
 	default int zoomCloseness()
 	{
-		return 1034;
+		return 600;
 	}
 
 	@ConfigItem(
@@ -244,7 +253,7 @@ public interface FirstPersonConfig extends Config
 	)
 	default boolean indoorOverhead()
 	{
-		return true;
+		return false;
 	}
 
 	@ConfigSection(
@@ -288,7 +297,7 @@ public interface FirstPersonConfig extends Config
 	)
 	default int combatCloseness()
 	{
-		return 1052;
+		return 1155;
 	}
 
 	@ConfigItem(
@@ -335,63 +344,15 @@ public interface FirstPersonConfig extends Config
 	}
 
 	@ConfigItem(
-		keyName = "showVitalsCard",
-		name = "Vitals card",
-		description = "Your hitpoints, prayer and energy, and your opponent. Alt-drag to move",
+		keyName = "damageLook",
+		name = "Damage taken",
+		description = "Number and Splat: at the bottom. Edges: the screen turns red at the sides.<br>Ring: around the crosshair",
 		section = onScreen,
 		position = 2
 	)
-	default boolean showVitalsCard()
+	default DamageLook damageLook()
 	{
-		return true;
-	}
-
-	@ConfigItem(
-		keyName = "showOwnHitsplats",
-		name = "Damage taken",
-		description = "Shows hits on you at the bottom of the screen",
-		section = onScreen,
-		position = 3
-	)
-	default boolean showOwnHitsplats()
-	{
-		return true;
-	}
-
-	@ConfigItem(
-		keyName = "showCompassStrip",
-		name = "Compass",
-		description = "The direction you are looking, at the top",
-		section = onScreen,
-		position = 4
-	)
-	default boolean showCompassStrip()
-	{
-		return true;
-	}
-
-	@ConfigItem(
-		keyName = "showCompassEntities",
-		name = "Nearby on compass",
-		description = "Players white, attackable NPCs red, everyone else yellow",
-		section = onScreen,
-		position = 5
-	)
-	default boolean showCompassEntities()
-	{
-		return true;
-	}
-
-	@ConfigItem(
-		keyName = "showTileHighlight",
-		name = "Aim tile",
-		description = "Marks the tile you are facing. You still click it yourself",
-		section = onScreen,
-		position = 6
-	)
-	default boolean showTileHighlight()
-	{
-		return true;
+		return DamageLook.NUMBER;
 	}
 
 	@ConfigItem(
@@ -399,7 +360,7 @@ public interface FirstPersonConfig extends Config
 		name = "Hide your character",
 		description = "Only on your screen. Always hidden in eye view",
 		section = onScreen,
-		position = 7
+		position = 3
 	)
 	default boolean hideOwnModel()
 	{

@@ -8,14 +8,10 @@ import java.util.List;
  *
  * REVISION 2: extended after finding a real, confirmed unit-space bug.
  * Client.java's own javadoc states getCameraYaw()/getCameraPitch() are
- * JAU14 (16384 units/circle), not the 2048-unit space
- * Perspective.SINE/COSINE and Direction.java's compass ranges use for
- * model/entity orientation. TileMath.java and FirstPersonPlugin's
- * override-detector were both reading real JAU14 values and treating
- * them as already being in the 2048-unit space, undivided. Section 4
- * below is the regression test: it reproduces the old buggy formula
- * side by side with the fixed one and proves, by execution, that the
- * old one was wrong and the new one isn't.
+ * JAU14 (16384 units/circle), not the 2048-unit space used for
+ * model/entity orientation. FirstPersonPlugin's override-detector read
+ * JAU14 values as if they were 2048-space, undivided. The aim tile had
+ * the same bug; its code and tests are in docs/archive/2026-12-28-hud.
  *
  * REVISION 3: compass LABELS corrected throughout. Camera yaw 0 faces
  * NORTH (derived from Perspective#localToCanvasCpu's depth term), and
@@ -23,19 +19,10 @@ import java.util.List;
  * WorldArea#canTravelInDirection's entry-side flag checks). A previous
  * revision labeled yaw 0 as south AND dy=+1 as south; the two 180-degree
  * errors cancelled, so every vector assertion passed while the labels
- * lied. The octant table itself never changed and never needed to.
- * Direction.java's documented ranges (0=south) describe ENTITY
- * orientation, a different zero-point from camera yaw, and are no
- * longer used to label camera octants here.
+ * lied. Direction.java's documented ranges (0=south) describe ENTITY
+ * orientation, a different zero-point from camera yaw.
  *
  * Covers:
- *   1. Perspective SINE/COSINE table generation
- *   2. Yaw-to-forward-vector mapping (2048-unit orientation space, still
- *      correct, unaffected by the JAU14 fix), plus a full 8-octant
- *      derivation directly from the rotation formula
- *   3. Octant table correctness at the four cardinal camera yaws
- *   4. JAU14-to-octant conversion: old buggy formula vs fixed formula,
- *      proven wrong/right by execution, not asserted
  *   5. circularDiff, both generically and against the real fixed
  *      FirstPersonPlugin threshold values (800/400 JAU14, not the old
  *      wrong 100/50)
@@ -59,9 +46,6 @@ public class FirstPersonMathTest
 	static List<String> failures = new ArrayList<>();
 
 	// === Exact constants from verified RuneLite source ===
-	static final double PERSPECTIVE_UNIT = 0.0030679615d; // Perspective.java
-	static final int[] SINE = new int[2048];
-	static final int[] COSINE = new int[2048];
 	static final int LOCAL_TILE_SIZE = 128; // Perspective.LOCAL_TILE_SIZE
 	static final float GPU_NEAR_PLANE = 50f; // HdPlugin.java line 186
 
@@ -71,19 +55,6 @@ public class FirstPersonMathTest
 	// return, both in the SAME space (confirmed via Zoinkwiz's
 	// PreCalculatedTransformations.MAX_PITCH = 512*8 = 4096 = 90 degrees).
 	static final int JAU14_FULL_CIRCLE = 16384;
-
-	// The SEPARATE 2048-unit space Perspective.SINE/COSINE,
-	// Actor#getOrientation(), Direction.java, and WorldArea's collision
-	// math use for model/entity facing, not camera angle. 16384/2048=8.
-	static final int ORIENTATION_UNITS_FULL_CIRCLE = 2048;
-	static final int JAU14_TO_ORIENTATION_SCALE = JAU14_FULL_CIRCLE / ORIENTATION_UNITS_FULL_CIRCLE; // 8
-
-	// Exact rotation from Perspective#localToCanvasCpu, in the 2048-unit
-	// orientation space. x1 = X'*yawCos + Y'*yawSin, forward when x1==0
-	// and y1>0. This table's VECTORS were never wrong; its LABELS were,
-	// see the convention block below.
-	static final int[] OCTANT_DX = {0, -1, -1, -1, 0, 1, 1, 1};
-	static final int[] OCTANT_DY = {1, 1, 0, -1, -1, -1, 0, 1};
 
 	// === COORDINATE CONVENTIONS, re-derived from live source this pass ===
 	// A previous revision of this file labeled camera yaw 0 as SOUTH and
@@ -105,42 +76,13 @@ public class FirstPersonMathTest
 	//    ENTITY orientation, whose zero faces SOUTH — 180 degrees from
 	//    camera yaw's zero, on top of the 8x scale difference between
 	//    the two spaces. Dividing JAU14 by 8 converts scale only, never
-	//    zero-point. Do not use Direction.java to label camera octants.
-	static final int CAMERA_NORTH_ORIENT = 0;    // camera yaw, 2048-space
-	static final int CAMERA_WEST_ORIENT = 512;
-	static final int CAMERA_SOUTH_ORIENT = 1024;
-	static final int CAMERA_EAST_ORIENT = 1536;
+	//    zero-point. Do not use Direction.java to label camera yaws.
 
 	// === Helpers ===
 	static void ok(boolean condition, String name, String diag)
 	{
 		if (condition) { System.out.println("PASS  " + name); pass++; }
 		else { System.out.println("FAIL  " + name + " :: " + diag); fail++; failures.add(name + ": " + diag); }
-	}
-
-	// Octant logic in the 2048-unit orientation space. Never buggy.
-	static int octantOfOrientation(int orientationUnits)
-	{
-		int o = Math.round(orientationUnits / (float) 256) % 8;
-		return o < 0 ? o + 8 : o;
-	}
-
-	// The OLD, BUGGY formula: takes a real JAU14 value (0-16383) and
-	// divides straight by 256 as if it were already 2048-space. Kept
-	// here deliberately, only to prove it's wrong in testOldBugVsFix().
-	static int octantOfJau14_OLD_BUGGY(int cameraYawJau14)
-	{
-		int o = Math.round(cameraYawJau14 / (float) 256) % 8;
-		return o < 0 ? o + 8 : o;
-	}
-
-	// The FIXED formula: convert JAU14 down into the 2048-unit
-	// orientation space first, then apply the (always-correct) octant
-	// logic. This is what TileMath.octantOf() does now.
-	static int octantOfJau14_FIXED(int cameraYawJau14)
-	{
-		int orientationUnits = cameraYawJau14 / JAU14_TO_ORIENTATION_SCALE;
-		return octantOfOrientation(orientationUnits);
 	}
 
 	static int circularDiff(int a, int b, int range)
@@ -540,44 +482,6 @@ public class FirstPersonMathTest
 			"guard: windows keep the sixth-session taming", "windows shrank");
 	}
 
-	// === Mirrors FirstPersonOverlay own-hitsplat fade (Phase 1c) ===
-	static double hitsplatAlpha(long ageMs, long lifeMs)
-	{
-		if (ageMs < 0 || ageMs >= lifeMs) return 0;
-		double t = ageMs / (double) lifeMs;
-		return t <= 0.55 ? 1.0 : (1.0 - t) / 0.45;
-	}
-
-	static int hitsplatRise(long ageMs, long lifeMs, int risePx)
-	{
-		if (ageMs < 0 || ageMs >= lifeMs) return risePx;
-		return (int) Math.round(risePx * (ageMs / (double) lifeMs));
-	}
-
-	static void testOwnHitsplatFade()
-	{
-		ok(hitsplatAlpha(0, 1100) == 1.0, "hitsplat: opaque at birth", "got " + hitsplatAlpha(0, 1100));
-		ok(hitsplatAlpha(550, 1100) == 1.0, "hitsplat: still opaque at 50% life", "got " + hitsplatAlpha(550, 1100));
-		double late = hitsplatAlpha(990, 1100); // t=0.9 -> (1-0.9)/0.45 ≈ 0.222
-		ok(Math.abs(late - 0.2222) < 0.01, "hitsplat: fading late in life", "got " + late);
-		ok(hitsplatAlpha(1100, 1100) == 0, "hitsplat: gone at end of life", "");
-		ok(hitsplatAlpha(-5, 1100) == 0, "hitsplat: future timestamps draw nothing", "");
-		// Alpha never negative, monotonically non-increasing over life.
-		double prev = 2;
-		boolean monotone = true;
-		for (long a = 0; a < 1100; a += 25)
-		{
-			double v = hitsplatAlpha(a, 1100);
-			if (v < 0 || v > prev) { monotone = false; break; }
-			prev = v;
-		}
-		ok(monotone, "hitsplat: alpha monotonically fades, never negative", "");
-		// Rise: starts at 0, ends at full.
-		ok(hitsplatRise(0, 1100, 26) == 0, "hitsplat: no rise at birth", "");
-		ok(hitsplatRise(550, 1100, 26) == 13, "hitsplat: half-risen mid-life", "got " + hitsplatRise(550, 1100, 26));
-		ok(hitsplatRise(1100, 1100, 26) == 26, "hitsplat: full rise at end", "");
-	}
-
 	// === Mirrors FirstPersonPlugin.combatClosenessFor (Phase 1c) ===
 	// Taller opponent => farther camera. 200 = humanoid reference (same
 	// constant as the eye driver's height); 0.8 zoom-units per
@@ -642,13 +546,6 @@ public class FirstPersonMathTest
 
 	public static void main(String[] args)
 	{
-		buildTables();
-		testTables();
-		testYawToDirection();
-		testAllOctantsAgainstRotationFormula();
-		testOctantTableVsDirection();
-		testOldBugVsFix();
-		testOctantOfAllJau14Values();
 		testCircularDiff();
 		testOverrideDetectorRegression();
 		testAxisNorm();
@@ -657,7 +554,6 @@ public class FirstPersonMathTest
 		testDeltaTimeLookRotation();
 		testRenderCallbackDecisionTable();
 		testArrowKeyTurnRateGrounding();
-		testCompassMath();
 		testLookYawDirection();
 		testActionLabelFilter();
 		testFaceOpponentYaw();
@@ -665,177 +561,9 @@ public class FirstPersonMathTest
 		testCameraStateMachine();
 		testAutoCameraWriter();
 		testOrbitGuardLadder();
-		testOwnHitsplatFade();
 		testCombatCloseness();
 		testArrowKeyMapping();
 		summary();
-	}
-
-	// ====================================================================
-	// 1. Table generation
-	// ====================================================================
-	static void buildTables()
-	{
-		for (int i = 0; i < 2048; i++)
-		{
-			SINE[i] = (int) (Math.sin(i * PERSPECTIVE_UNIT) * 65536);
-			COSINE[i] = (int) (Math.cos(i * PERSPECTIVE_UNIT) * 65536);
-		}
-	}
-
-	static void testTables()
-	{
-		ok(SINE[0] == 0, "SINE[0]==0", "got " + SINE[0]);
-		ok(COSINE[0] == 65536, "COSINE[0]==65536", "got " + COSINE[0]);
-		// 512 units = quarter circle: SINE[512] should be max, COSINE[512] ~0
-		ok(SINE[512] > 65530, "SINE[512] near max (quarter circle)", "got " + SINE[512]);
-		ok(Math.abs(COSINE[512]) < 10, "COSINE[512] near 0 (quarter circle)", "got " + COSINE[512]);
-	}
-
-	// ====================================================================
-	// 2. Yaw 0 = NORTH. Same YawCheck.java-style derivation as before —
-	// the vectors it produced were always right, only the compass label
-	// attached to (0,+1) was flipped. dy=+1 is north per
-	// WorldArea#canTravelInDirection (see convention block up top).
-	// ====================================================================
-	static void testYawToDirection()
-	{
-		// At yaw 0: yawSin=0, yawCos=65536
-		// x1 = dx*65536 + dy*0 = dx*65536
-		// y1 = dy*65536 - dx*0 = dy*65536
-		// Forward needs x1==0 (dx==0) and y1>0 (dy==+1) -> NORTH
-		long yawSin = SINE[0];
-		long yawCos = COSINE[0];
-		ok(yawSin == 0, "yaw0 sin==0", "got " + yawSin);
-		long forwardX1 = 0 * yawCos + 1 * yawSin; // dx=0, dy=1
-		long forwardY1 = 1 * yawCos - 0 * yawSin;
-		ok(forwardX1 == 0 && forwardY1 > 0, "yaw0 forward is dy=+1 (north)", "x1=" + forwardX1 + " y1=" + forwardY1);
-
-		// yaw 1024 (2048-space) = 180 degrees: forward should be dy=-1 (south)
-		long s_sin = SINE[1024], s_cos = COSINE[1024];
-		long sx1 = 0 * s_cos + (-1) * s_sin;
-		long sy1 = (-1) * s_cos - 0 * s_sin;
-		ok(Math.abs(sx1) < 1000 && sy1 > 0, "yaw1024 forward is dy=-1 (south)", "x1=" + sx1 + " y1=" + sy1);
-	}
-
-	// ====================================================================
-	// 3. Octant table dx/dy at the four cardinal camera yaws, using the
-	// CAMERA convention (0=N, 512=W, 1024=S, 1536=E, counterclockwise).
-	// NOT Direction.java's ranges — those are entity orientation, whose
-	// zero faces south. A previous revision of this test asserted the
-	// same four vectors under swapped N/S labels and "passed" anyway;
-	// labels now match the derivation in section 2b below.
-	// ====================================================================
-	static void testOctantTableVsDirection()
-	{
-		int oct = octantOfOrientation(CAMERA_NORTH_ORIENT);
-		ok(OCTANT_DY[oct] == 1 && OCTANT_DX[oct] == 0, "octant0 is north (dy=+1,dx=0)", "oct=" + oct + " dx=" + OCTANT_DX[oct] + " dy=" + OCTANT_DY[oct]);
-
-		int southOct = octantOfOrientation(CAMERA_SOUTH_ORIENT);
-		ok(OCTANT_DY[southOct] == -1 && OCTANT_DX[southOct] == 0, "south octant is dy=-1,dx=0", "oct=" + southOct + " dx=" + OCTANT_DX[southOct] + " dy=" + OCTANT_DY[southOct]);
-
-		int eastOct = octantOfOrientation(CAMERA_EAST_ORIENT);
-		ok(OCTANT_DX[eastOct] == 1 && OCTANT_DY[eastOct] == 0, "east octant is dx=+1,dy=0", "oct=" + eastOct + " dx=" + OCTANT_DX[eastOct] + " dy=" + OCTANT_DY[eastOct]);
-
-		int westOct = octantOfOrientation(CAMERA_WEST_ORIENT);
-		ok(OCTANT_DX[westOct] == -1 && OCTANT_DY[westOct] == 0, "west octant is dx=-1,dy=0", "oct=" + westOct + " dx=" + OCTANT_DX[westOct] + " dy=" + OCTANT_DY[westOct]);
-	}
-
-	// ====================================================================
-	// 2b. Full 8-octant derivation from the real rotation formula.
-	// For each octant's center yaw, the exact forward vector is
-	// (-sin theta, cos theta) (from maximizing depth y1 = y*cos - x*sin
-	// in localToCanvasCpu). Its dominant-axis quantization must equal
-	// the OCTANT_DX/OCTANT_DY entry. This ties every table entry
-	// directly to the projection formula, no compass labels involved,
-	// so a future label mix-up can't silently pass again.
-	// ====================================================================
-	static void testAllOctantsAgainstRotationFormula()
-	{
-		for (int k = 0; k < 8; k++)
-		{
-			double theta = k * (Math.PI / 4.0); // octant center, radians
-			double fx = -Math.sin(theta);
-			double fy = Math.cos(theta);
-			// Quantize each axis: anything within 22.5 degrees of an axis
-			// is 0 on the other axis; diagonal octants get both = ±1.
-			int qx = Math.abs(fx) < 0.5 ? 0 : (int) Math.signum(fx);
-			int qy = Math.abs(fy) < 0.5 ? 0 : (int) Math.signum(fy);
-			ok(qx == OCTANT_DX[k] && qy == OCTANT_DY[k],
-				"octant " + k + " table entry matches rotation-formula forward vector",
-				"derived (" + qx + "," + qy + ") table (" + OCTANT_DX[k] + "," + OCTANT_DY[k] + ")");
-		}
-	}
-
-	// ====================================================================
-	// 4. THE REGRESSION TEST: old buggy JAU14 handling vs the fix.
-	// Proves, by execution, that the bug was real and the fix works.
-	// ====================================================================
-	static void testOldBugVsFix()
-	{
-		// A camera facing due north in reality is at JAU14 yaw 0 (or
-		// very close to it, mid-range of the NORTH octant). The OLD
-		// buggy code should get this one RIGHT (small-input coincidence)...
-		ok(octantOfJau14_OLD_BUGGY(0) == 0, "OLD buggy formula happens to be right at yaw=0", "oct=" + octantOfJau14_OLD_BUGGY(0));
-		ok(octantOfJau14_FIXED(0) == 0, "FIXED formula right at yaw=0", "oct=" + octantOfJau14_FIXED(0));
-
-		// ...but a camera facing due WEST in reality sits at JAU14 yaw
-		// ~4096 (2048 orientation-units * 8 = west's centre, 512*8).
-		// The OLD buggy code divides this real, valid JAU14 value
-		// straight by 256, producing a wildly wrong, essentially
-		// arbitrary octant, cycling through all 8 multiple times as
-		// yaw sweeps its real 0-16383 range.
-		int realWestJau14 = 512 * JAU14_TO_ORIENTATION_SCALE; // 4096
-		int oldResult = octantOfJau14_OLD_BUGGY(realWestJau14);
-		int fixedResult = octantOfJau14_FIXED(realWestJau14);
-		ok(fixedResult == 2, "FIXED formula: real west JAU14 (4096) correctly resolves to octant 2 (west)", "got " + fixedResult);
-		ok(oldResult != 2, "OLD buggy formula: same real west JAU14 input resolves to the WRONG octant, proving the bug existed", "old formula returned oct=" + oldResult + " for a real west-facing camera, should be 2");
-
-		// Cycling proof: the old formula wraps through all 8 octants
-		// roughly every 2048 JAU14 units, i.e. 8 times per real 16384-unit
-		// revolution. Confirm that directly: octant at JAU14 0 and at
-		// JAU14 2048 (only 1/8 of a real revolution later) should be
-		// identical under the OLD buggy formula (proving it never even
-		// sees most of the real circle before wrapping), while under the
-		// FIXED formula they should differ (correctly recognising this
-		// as a real, distinct 1/8-revolution turn).
-		ok(octantOfJau14_OLD_BUGGY(0) == octantOfJau14_OLD_BUGGY(2048),
-			"OLD buggy formula: wrongly treats yaw=0 and yaw=2048 (1/8 of a real revolution apart) as the same octant",
-			"oct(0)=" + octantOfJau14_OLD_BUGGY(0) + " oct(2048)=" + octantOfJau14_OLD_BUGGY(2048));
-		ok(octantOfJau14_FIXED(0) != octantOfJau14_FIXED(2048),
-			"FIXED formula: correctly treats yaw=0 and yaw=2048 as different octants",
-			"oct(0)=" + octantOfJau14_FIXED(0) + " oct(2048)=" + octantOfJau14_FIXED(2048));
-	}
-
-	// ====================================================================
-	// 5. octantOfJau14_FIXED covers the full real 0-16383 JAU14 range
-	// cleanly, and is periodic over one real revolution (16384), not
-	// the old, wrong 2048.
-	// ====================================================================
-	static void testOctantOfAllJau14Values()
-	{
-		boolean allInRange = true;
-		for (int yaw = 0; yaw < JAU14_FULL_CIRCLE; yaw += 7) // step by 7, full range is large
-		{
-			int o = octantOfJau14_FIXED(yaw);
-			if (o < 0 || o > 7) { allInRange = false; break; }
-		}
-		ok(allInRange, "octantOfJau14_FIXED() in range [0,7] across the full JAU14 range", "out-of-range value found");
-
-		boolean stable = true;
-		for (int yaw = 0; yaw < JAU14_FULL_CIRCLE; yaw += 7)
-		{
-			if (octantOfJau14_FIXED(yaw) != octantOfJau14_FIXED(yaw + JAU14_FULL_CIRCLE)) { stable = false; break; }
-		}
-		ok(stable, "octantOfJau14_FIXED() periodic over one real 16384-unit revolution", "instability detected");
-
-		// Exactly 8 distinct octant values should appear across a full sweep
-		java.util.Set<Integer> seen = new java.util.HashSet<>();
-		for (int yaw = 0; yaw < JAU14_FULL_CIRCLE; yaw++)
-		{
-			seen.add(octantOfJau14_FIXED(yaw));
-		}
-		ok(seen.size() == 8, "octantOfJau14_FIXED() visits all 8 octants exactly once per real revolution", "saw " + seen.size() + " distinct octants");
 	}
 
 	// ====================================================================
@@ -1129,14 +857,9 @@ public class FirstPersonMathTest
 	}
 
 	// ====================================================================
-	// 14. Compass strip math. Mirrors CompassMath.java exactly (pure
-	// functions, copied not imported, same standalone-file reasoning as
-	// the render-callback table). The bearing test doubles as the
-	// regression test for the corrected yaw convention: under the old
-	// "yaw 0 = south" belief, a compass built on these docs would have
-	// shown S at yaw 0 and mirrored E/W. Camera yaw is counterclockwise
-	// from north; compass bearing is clockwise from north; hence
-	// bearing = -yaw wrapped.
+	// 14. Compass bearings, the reference that the opponent turn is checked
+	// against. Camera yaw is counterclockwise from north; compass bearing
+	// is clockwise from north; hence bearing = -yaw wrapped.
 	// ====================================================================
 	static double bearingDegrees(int yawJau14)
 	{
@@ -1156,88 +879,6 @@ public class FirstPersonMathTest
 			delta -= 360.0;
 		}
 		return delta;
-	}
-
-	static double screenOffsetFraction(double signedDeltaDegrees, double halfSpanDegrees)
-	{
-		return signedDeltaDegrees / halfSpanDegrees;
-	}
-
-	static double edgeAlpha(double offsetFraction, double fadeZone)
-	{
-		double edgeDistance = 1.0 - Math.abs(offsetFraction);
-		if (edgeDistance <= 0)
-		{
-			return 0;
-		}
-		if (edgeDistance >= fadeZone)
-		{
-			return 1.0;
-		}
-		return edgeDistance / fadeZone;
-	}
-
-	static void testCompassMath()
-	{
-		// The four cardinal yaws, from the corrected convention. Yaw
-		// increases counterclockwise (N -> W -> S -> E), bearing increases
-		// clockwise (N -> E -> S -> W).
-		ok(bearingDegrees(0) == 0.0, "compass: yaw 0 -> bearing 0 (NORTH, the corrected convention)", "got " + bearingDegrees(0));
-		ok(bearingDegrees(4096) == 270.0, "compass: yaw 4096 (90deg CCW) -> bearing 270 (west)", "got " + bearingDegrees(4096));
-		ok(bearingDegrees(8192) == 180.0, "compass: yaw 8192 -> bearing 180 (south)", "got " + bearingDegrees(8192));
-		ok(bearingDegrees(12288) == 90.0, "compass: yaw 12288 -> bearing 90 (east)", "got " + bearingDegrees(12288));
-
-		// One JAU14 unit counterclockwise from north lands just west of
-		// north: bearing wraps to just under 360, never negative.
-		double nearFull = bearingDegrees(1);
-		ok(nearFull > 359.9 && nearFull < 360.0, "compass: yaw 1 wraps to just under 360 degrees", "got " + nearFull);
-		// And a negative or >16383 yaw input still lands in [0, 360).
-		ok(bearingDegrees(16384 + 4096) == 270.0, "compass: yaw wraps modulo one revolution", "got " + bearingDegrees(16384 + 4096));
-
-		// Signed delta: positive = feature clockwise of heading = renders
-		// right of center. Wrap cases both directions.
-		ok(signedDeltaDegrees(10, 350) == 20.0, "compass: feature at 10, heading 350 -> +20 (right of center, across wrap)", "got " + signedDeltaDegrees(10, 350));
-		ok(signedDeltaDegrees(350, 10) == -20.0, "compass: feature at 350, heading 10 -> -20 (left of center, across wrap)", "got " + signedDeltaDegrees(350, 10));
-		ok(signedDeltaDegrees(90, 45) == 45.0, "compass: simple positive delta", "got " + signedDeltaDegrees(90, 45));
-		ok(signedDeltaDegrees(180, 0) == -180.0, "compass: directly-behind maps to -180 (single edge, not both)", "got " + signedDeltaDegrees(180, 0));
-		ok(signedDeltaDegrees(0, 0) == 0.0, "compass: zero delta at same bearing", "");
-
-		// Screen fraction: linear, signed, uncapped (caller culls |f|>1).
-		ok(screenOffsetFraction(0, 60) == 0.0, "compass: center feature at fraction 0", "");
-		ok(screenOffsetFraction(60, 60) == 1.0, "compass: half-span delta lands exactly at strip edge", "got " + screenOffsetFraction(60, 60));
-		ok(screenOffsetFraction(-30, 60) == -0.5, "compass: -30 of 60 half-span = -0.5", "got " + screenOffsetFraction(-30, 60));
-		ok(screenOffsetFraction(90, 60) > 1.0, "compass: beyond-span feature exceeds 1.0 so the caller culls it", "got " + screenOffsetFraction(90, 60));
-
-		// Turn right (toward east), tape must slide LEFT: heading goes
-		// 0 -> 10, so the N letter's delta goes 0 -> -10, fraction negative.
-		double before = screenOffsetFraction(signedDeltaDegrees(0, 0), 60);
-		double after = screenOffsetFraction(signedDeltaDegrees(0, 10), 60);
-		ok(before == 0.0 && after < 0.0, "compass: turning right slides the tape left (N moves left of the caret)", "before=" + before + " after=" + after);
-		// And in raw yaw terms: turning right is DECREASING yaw (yaw is
-		// counterclockwise), so yaw 16384-455 (~10deg right of north)
-		// must give heading ~10.
-		double headingAfterRightTurn = bearingDegrees(16384 - 455);
-		ok(Math.abs(headingAfterRightTurn - 10.0) < 0.01, "compass: 455 JAU14 clockwise of north reads as ~10 degrees bearing", "got " + headingAfterRightTurn);
-
-		// Edge fade: solid center, zero at edges, linear in the fade zone.
-		ok(edgeAlpha(0, 0.22) == 1.0, "compass: full alpha at center", "");
-		ok(edgeAlpha(1.0, 0.22) == 0.0, "compass: zero alpha at strip edge", "");
-		ok(edgeAlpha(-1.0, 0.22) == 0.0, "compass: zero alpha at opposite edge", "");
-		double halfFade = edgeAlpha(0.89, 0.22);
-		ok(Math.abs(halfFade - 0.5) < 0.001, "compass: halfway through fade zone = half alpha", "got " + halfFade);
-
-		// Entity-marker bearing: atan2(east, north) with the verified
-		// dx=+1 east / dy=+1 north convention. An NPC due north of me is
-		// bearing 0; due east 90; southwest 225.
-		ok(bearingToTarget(0, 1) == 0.0, "compass entities: target due north -> bearing 0", "got " + bearingToTarget(0, 1));
-		ok(bearingToTarget(1, 0) == 90.0, "compass entities: target due east -> bearing 90", "got " + bearingToTarget(1, 0));
-		ok(bearingToTarget(0, -1) == 180.0, "compass entities: target due south -> bearing 180", "got " + bearingToTarget(0, -1));
-		ok(bearingToTarget(-1, 0) == 270.0, "compass entities: target due west -> bearing 270 (never negative)", "got " + bearingToTarget(-1, 0));
-		ok(Math.abs(bearingToTarget(-1, -1) - 225.0) < 0.001, "compass entities: target southwest -> bearing 225", "got " + bearingToTarget(-1, -1));
-		// End-to-end: facing east (heading 90), an NPC due north (bearing
-		// 0) must land left of center (negative fraction).
-		double npcFraction = screenOffsetFraction(signedDeltaDegrees(bearingToTarget(0, 1), 90.0), 60);
-		ok(npcFraction < 0, "compass entities: facing east, a due-north NPC marks left of the caret", "got " + npcFraction);
 	}
 
 	static double bearingToTarget(int dxEast, int dyNorth)
@@ -1309,6 +950,12 @@ public class FirstPersonMathTest
 
 	static void testFaceOpponentYaw()
 	{
+		ok(bearingToTarget(0, 1) == 0.0, "face: opponent due north -> bearing 0", "got " + bearingToTarget(0, 1));
+		ok(bearingToTarget(1, 0) == 90.0, "face: opponent due east -> bearing 90", "got " + bearingToTarget(1, 0));
+		ok(bearingToTarget(0, -1) == 180.0, "face: opponent due south -> bearing 180", "got " + bearingToTarget(0, -1));
+		ok(bearingToTarget(-1, 0) == 270.0, "face: opponent due west -> bearing 270, never negative", "got " + bearingToTarget(-1, 0));
+		ok(Math.abs(bearingToTarget(-1, -1) - 225.0) < 0.001, "face: opponent southwest -> bearing 225", "got " + bearingToTarget(-1, -1));
+
 		ok(yawForBearing(0) == 0, "face: opponent due north -> yaw 0", "got " + yawForBearing(0));
 		ok(yawForBearing(90) == 12288, "face: opponent due east -> yaw 12288", "got " + yawForBearing(90));
 		ok(yawForBearing(180) == 8192, "face: opponent due south -> yaw 8192", "got " + yawForBearing(180));

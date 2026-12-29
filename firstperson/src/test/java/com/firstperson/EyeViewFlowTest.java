@@ -5,7 +5,6 @@ import static com.firstperson.CameraStateMachine.CamState.OFF;
 import static com.firstperson.CameraStateMachine.CamState.ORBIT;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import java.awt.Rectangle;
@@ -475,6 +474,18 @@ public class EyeViewFlowTest
 				rig.eventBus.post(hit);
 			},
 			() -> rig.eventBus.post(new InteractingChanged(rig.game.player, goblin)));
+	}
+
+	@Test
+	public void aHitIsShownInTheLookYouPicked() throws Exception
+	{
+		PluginRig rig = in(EYE);
+		rig.set("firstperson", "damageLook", FirstPersonConfig.DamageLook.OFF);
+		int without = rig.pixelsDrawnOverTheGame();
+		attacks(rig).get(1).run();
+		assertEquals("Off", without, rig.pixelsDrawnOverTheGame());
+		rig.set("firstperson", "damageLook", FirstPersonConfig.DamageLook.NUMBER);
+		assertTrue("Number", rig.pixelsDrawnOverTheGame() > without);
 	}
 
 	@Test
@@ -1079,7 +1090,7 @@ public class EyeViewFlowTest
 		rig.tapEyeKey();
 		rig.passMs(100);
 		rig.enter(GameState.LOGIN_SCREEN);
-		assertNull(rig.get("firstperson", "eyeZoom", Integer.class));
+		assertEquals(128, (int) rig.get("firstperson", "eyeZoom", Integer.class));
 	}
 
 	@Test

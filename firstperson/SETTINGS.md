@@ -66,11 +66,7 @@ You cannot enter eye view during a cutscene, only leave it. The minimap does not
 |---|---|
 | **Crosshair** | A dot in the middle, a ring in eye view. |
 | **Action label** | Names what a click would do, next to the cursor. Core *Tooltips* does the same: use one of them. |
-| **Vitals card** | Hitpoints, prayer, run energy and special attack, and your opponent in a fight. Alt-drag to move it. Core *Opponent Information* overlaps with it: use one of them. |
-| **Damage taken** | Shows hits on you at the bottom of the screen, where you can see them. |
-| **Compass** | The direction you are looking, at the top of the screen. |
-| **Nearby on compass** | Marks who is around you, up to 25 tiles: players white, attackable NPCs red, everyone else yellow. |
-| **Aim tile** | Marks the tile you are facing, up to 11 tiles away. You still click it yourself. |
+| **Damage taken** | How you see the hits you take. *Number* and *Splat*: at the bottom of the screen, as a number or as the game's own splat. *Edges*: the sides of the screen turn red, more for a bigger hit, and not at all for a block. *Ring*: closes around the crosshair, with the number below it. |
 | **Hide your character** | Only on your own screen. In eye view your character is always hidden. |
 
 ## Advanced
@@ -107,7 +103,8 @@ You cannot enter eye view during a cutscene, only leave it. The minimap does not
 
 ## Changed on 2026-12-28
 
-37 settings became 30. Saved values carry over, except for the two marked *new*, which start at their default.
+37 settings became 26. Saved values carry over, except for the three marked *new*, which start at their default. The defaults are now the values the
+operator plays with; a value you have already saved stays as it is.
 
 | Was | Now |
 |---|---|
@@ -119,9 +116,11 @@ You cannot enter eye view during a cutscene, only leave it. The minimap does not
 | Look sensitivity, Sensitivity while reaching | *Looking around*: Look speed, Lean-out speed |
 | Lock zoom to closest, Closeness, Relax pitch limit, Indoor overhead view | *Normal view*: Lock zoom, Locked zoom, Wider tilt range, Look down indoors |
 | Face opponent on attack, Combat closeness, Scale combat zoom by target size | *Combat*: Turn to opponent, Zoom, Fit opponent in view |
-| Show own hitsplats, Hide own model | *On screen*: Damage taken, Hide your character |
+| Show own hitsplats | *On screen*: Damage taken (*new*) |
+| Hide own model | *On screen*: Hide your character |
+| Compass strip, Nearby on compass | Gone: use the **Wayfarer Compass** plugin. Code: `docs/archive/2026-12-28-hud` |
+| Vitals card, Aim tile | Gone. Code: `docs/archive/2026-12-28-hud` |
 | Orbit camera collision, Show camera distance debug | *Advanced*: Zoom in past walls, Camera readout |
 | Look deadzone, Look radius | Fixed at 16 and 240 pixels (the second was 220) |
-| Aim tile range | Fixed at 11 tiles (was 5) |
 | Invert look yaw | Gone: always left for left |
 | Guard clicks after view switch | Always on |

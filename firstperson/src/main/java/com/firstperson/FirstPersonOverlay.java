@@ -2,16 +2,14 @@ package com.firstperson;
 
 import java.awt.Dimension;
 import java.awt.Graphics2D;
-import java.awt.Polygon;
+import java.awt.Rectangle;
 import java.awt.RenderingHints;
 import javax.inject.Inject;
 import java.awt.FontMetrics;
 import net.runelite.api.Client;
 import net.runelite.api.MenuEntry;
 import net.runelite.api.Point;
-import net.runelite.api.coords.LocalPoint;
-import net.runelite.api.coords.WorldPoint;
-import net.runelite.api.Perspective;
+import net.runelite.api.Skill;
 import net.runelite.client.ui.FontManager;
 import net.runelite.client.ui.overlay.Overlay;
 import net.runelite.client.ui.overlay.OverlayLayer;
@@ -42,11 +40,6 @@ class FirstPersonOverlay extends Overlay
 			return null;
 		}
 
-		if (config.showTileHighlight())
-		{
-			renderAimTile(graphics);
-		}
-
 		if (config.showCrosshair())
 		{
 			renderCrosshair(graphics);
@@ -62,87 +55,10 @@ class FirstPersonOverlay extends Overlay
 			renderActionLabel(graphics);
 		}
 
-		if (config.showOwnHitsplats())
-		{
-			renderOwnHitsplats(graphics);
-		}
+		Rectangle view = new Rectangle(client.getViewportXOffset(), client.getViewportYOffset(), client.getViewportWidth(), client.getViewportHeight());
+		plugin.getDamageTaken().draw(graphics, view, config.damageLook(), client.getRealSkillLevel(Skill.HITPOINTS), System.currentTimeMillis());
 
 		return null;
-	}
-
-	// Own-hitsplat display (sixth-session request): with your model
-	// hidden or the camera zoomed past it, the overhead hitsplats are
-	// invisible — damage you take rises and fades bottom-center instead,
-	// stacked newest-lowest, paired with the vitals card's HP-bar flash.
-	static final long HITSPLAT_LIFE_MS = 1100;
-	static final int HITSPLAT_RISE_PX = 26;
-	static final int HITSPLAT_STACK_PX = 18;
-	static final int HITSPLAT_BOTTOM_MARGIN_PX = 72;
-
-	/**
-	 * Pure fade curve, mirrored in FirstPersonMathTest
-	 * testOwnHitsplatFade(): fully opaque for the first 55% of life,
-	 * then a linear fade to zero. Returns 0..1; 0 outside the lifetime.
-	 */
-	static double hitsplatAlpha(long ageMs, long lifeMs)
-	{
-		if (ageMs < 0 || ageMs >= lifeMs)
-		{
-			return 0;
-		}
-		double t = ageMs / (double) lifeMs;
-		return t <= 0.55 ? 1.0 : (1.0 - t) / 0.45;
-	}
-
-	/** Pure rise curve, mirrored alongside: linear upward drift. */
-	static int hitsplatRise(long ageMs, long lifeMs, int risePx)
-	{
-		if (ageMs < 0 || ageMs >= lifeMs)
-		{
-			return risePx;
-		}
-		return (int) Math.round(risePx * (ageMs / (double) lifeMs));
-	}
-
-	private void renderOwnHitsplats(Graphics2D graphics)
-	{
-		long now = System.currentTimeMillis();
-		long[][] hits = plugin.getRecentOwnHits();
-
-		int cx = client.getViewportWidth() / 2 + client.getViewportXOffset();
-		int baseY = client.getViewportYOffset() + client.getViewportHeight() - HITSPLAT_BOTTOM_MARGIN_PX;
-
-		graphics.setFont(FontManager.getRunescapeBoldFont());
-		FontMetrics fm = graphics.getFontMetrics();
-
-		int stack = 0;
-		for (long[] hit : hits)
-		{
-			long atMs = hit[1];
-			if (atMs == 0)
-			{
-				continue;
-			}
-			long age = now - atMs;
-			double alpha = hitsplatAlpha(age, HITSPLAT_LIFE_MS);
-			if (alpha <= 0)
-			{
-				continue;
-			}
-			int amount = (int) hit[0];
-			String text = Integer.toString(amount);
-			int x = cx - fm.stringWidth(text) / 2;
-			int y = baseY - stack * HITSPLAT_STACK_PX - hitsplatRise(age, HITSPLAT_LIFE_MS, HITSPLAT_RISE_PX);
-
-			int a = (int) Math.round(alpha * 255);
-			// Zero = a block (vanilla's blue splat); damage = signal red.
-			java.awt.Color fill = amount > 0 ? Palette.SIGNAL_RED : Palette.PRAYER_CYAN;
-			graphics.setColor(Palette.withAlpha(Palette.WARM_BLACK, (int) (a * 0.6)));
-			graphics.drawString(text, x + 1, y + 1);
-			graphics.setColor(Palette.withAlpha(fill, a));
-			graphics.drawString(text, x, y);
-			stack++;
-		}
 	}
 
 	/**
@@ -217,32 +133,6 @@ class FirstPersonOverlay extends Overlay
 			&& !"Cancel".equals(option);
 	}
 
-	private void renderAimTile(Graphics2D graphics)
-	{
-		WorldPoint aimTile = plugin.getAimTile();
-		if (aimTile == null)
-		{
-			return;
-		}
-
-		LocalPoint local = LocalPoint.fromWorld(client.getTopLevelWorldView(), aimTile);
-		if (local == null)
-		{
-			return;
-		}
-
-		Polygon poly = Perspective.getCanvasTilePoly(client, local);
-		if (poly == null)
-		{
-			return;
-		}
-
-		graphics.setColor(Palette.withAlpha(Palette.PAPER, 40));
-		graphics.fillPolygon(poly);
-		graphics.setColor(Palette.withAlpha(Palette.PAPER, 140));
-		graphics.drawPolygon(poly);
-	}
-
 	/**
 	 * A small dot, not a cross (matches the UX mockups, and a dot is the
 	 * least screen a crosshair can occupy — Rams principle 5/10). Drawn as
@@ -259,8 +149,7 @@ class FirstPersonOverlay extends Overlay
 		if (plugin.isSettlingForInput())
 		{
 			// Camera in flight after a view switch: clicks are guarded
-			// for ~0.4s, the amber dot says "one beat". Amber = the
-			// steering accent, shared with the compass caret.
+			// for ~0.4s, the amber dot says "one beat".
 			graphics.setColor(Palette.withAlpha(Palette.WARM_BLACK, 120));
 			graphics.fillOval(cx - 3, cy - 3, 7, 7);
 			graphics.setColor(Palette.AMBER);
@@ -299,8 +188,6 @@ class FirstPersonOverlay extends Overlay
 		graphics.setColor(Palette.withAlpha(Palette.PAPER, 70));
 		graphics.drawOval(cx - deadzone, cy - deadzone, deadzone * 2, deadzone * 2);
 
-		// Amber: the single accent, shared with the compass caret because
-		// both mean the same thing — where you are pointing/steering.
 		int dotX = cx + plugin.getLookHandler().getLastOffsetX();
 		int dotY = cy + plugin.getLookHandler().getLastOffsetY();
 		graphics.setColor(Palette.AMBER);

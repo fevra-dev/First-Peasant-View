@@ -1,0 +1,49 @@
+// FirstPersonConfig, section onScreen
+	@ConfigItem(
+		keyName = "showVitalsCard",
+		name = "Vitals card",
+		description = "Your hitpoints, prayer and energy, and your opponent. Alt-drag to move",
+		section = onScreen,
+		position = 2
+	)
+	default boolean showVitalsCard()
+	{
+		return true;
+	}
+
+	@ConfigItem(
+		keyName = "showCompassStrip",
+		name = "Compass",
+		description = "The direction you are looking, at the top",
+		section = onScreen,
+		position = 4
+	)
+	default boolean showCompassStrip()
+	{
+		return true;
+	}
+
+	@ConfigItem(
+		keyName = "showCompassEntities",
+		name = "Nearby on compass",
+		description = "Players white, attackable NPCs red, everyone else yellow",
+		section = onScreen,
+		position = 5
+	)
+	default boolean showCompassEntities()
+	{
+		return true;
+	}
+
+	@ConfigItem(
+		keyName = "showTileHighlight",
+		name = "Aim tile",
+		description = "Marks the tile you are facing. You still click it yourself",
+		section = onScreen,
+		position = 6
+	)
+	default boolean showTileHighlight()
+	{
+		return true;
+	}
+

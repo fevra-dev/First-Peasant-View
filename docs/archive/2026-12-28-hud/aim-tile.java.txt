@@ -1,0 +1,61 @@
+// FirstPersonOverlay
+	private void renderAimTile(Graphics2D graphics)
+	{
+		WorldPoint aimTile = plugin.getAimTile();
+		if (aimTile == null)
+		{
+			return;
+		}
+
+		LocalPoint local = LocalPoint.fromWorld(client.getTopLevelWorldView(), aimTile);
+		if (local == null)
+		{
+			return;
+		}
+
+		Polygon poly = Perspective.getCanvasTilePoly(client, local);
+		if (poly == null)
+		{
+			return;
+		}
+
+		graphics.setColor(Palette.withAlpha(Palette.PAPER, 40));
+		graphics.fillPolygon(poly);
+		graphics.setColor(Palette.withAlpha(Palette.PAPER, 140));
+		graphics.drawPolygon(poly);
+	}
+
+
+// FirstPersonPlugin, AIM_TILE_RANGE = 11
+	@Subscribe
+	public void onGameTick(GameTick event)
+	{
+		if (!active || !config.showTileHighlight() || cameraOverridden
+			|| stateMachine.getState() != CameraStateMachine.CamState.ORBIT)
+		{
+			// Aim tile is ORBIT-only (spec HUD): in EYE it reads
+			// correctly but is useless without clicking.
+			aimTile = null;
+			return;
+		}
+
+		Player local = client.getLocalPlayer();
+		if (local == null)
+		{
+			aimTile = null;
+			return;
+		}
+
+		aimTile = TileMath.findAimTile(
+			client,
+			local.getWorldLocation(),
+			client.getCameraYaw(),
+			AIM_TILE_RANGE
+		);
+	}
+
+	WorldPoint getAimTile()
+	{
+		return aimTile;
+	}
+
