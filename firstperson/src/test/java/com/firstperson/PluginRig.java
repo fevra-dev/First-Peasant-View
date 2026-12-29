@@ -17,10 +17,13 @@ import java.lang.reflect.Method;
 import java.util.concurrent.ScheduledExecutorService;
 import net.runelite.api.Client;
 import net.runelite.api.GameState;
+import net.runelite.api.MenuAction;
+import net.runelite.api.NPC;
 import net.runelite.api.Renderable;
 import net.runelite.api.events.BeforeRender;
 import net.runelite.api.events.FocusChanged;
 import net.runelite.api.events.GameStateChanged;
+import net.runelite.api.events.MenuOptionClicked;
 import net.runelite.client.callback.ClientThread;
 import net.runelite.client.callback.RenderCallbackManager;
 import net.runelite.client.config.ConfigManager;
@@ -222,6 +225,18 @@ class PluginRig
 	{
 		MouseEvent click = new MouseEvent(new Container(), MouseEvent.MOUSE_PRESSED, 0, 0, x, y, 1, false, MouseEvent.BUTTON1);
 		return !injector.getInstance(MouseManager.class).processMousePressed(click).isConsumed();
+	}
+
+	boolean actionReachesGame(MenuAction action)
+	{
+		return actionReachesGame(action, null);
+	}
+
+	boolean actionReachesGame(MenuAction action, NPC npc)
+	{
+		MenuOptionClicked chosen = new MenuOptionClicked(FakeClient.menuEntry(action, npc));
+		eventBus.post(chosen);
+		return !chosen.isConsumed();
 	}
 
 	/** Whether a cursor left of the middle turns the view, and the view is then put back. */

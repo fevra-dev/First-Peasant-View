@@ -532,17 +532,23 @@ horizontal distance behind the player and gives how far the ground there is abov
 `static boolean EyeClicks.passes(MenuAction action, boolean clickToWalk)`. Config `clickToWalkInEyeView()`, name "Click to walk in eye view",
 default `true`.
 
-- [ ] **Step 1:** Write the failing `EyeClicksTest`. Write the expected answer for **every** `MenuAction` value by hand in the test, from ADR-0003 rule 5; a value
+- [x] **Step 1:** Write the failing `EyeClicksTest`. Write the expected answer for **every** `MenuAction` value by hand in the test, from ADR-0003 rule 5; a value
   missing from the test fails. In API 1.13.8 that is 75 values: 37 pass (`WALK` by the setting) and 38 are swallowed, including `UNKNOWN`.
-- [ ] **Step 2:** Implement `passes` with an explicit `EnumSet` of what may pass, not name matching. `isSceneAction` covers the swallowed values and `WALK`.
-- [ ] **Step 3:** Write the failing flow tests: in EYE, `MenuOptionClicked` with an attack is consumed and `Walk here` is not; with the setting
+- [x] **Step 2:** Implement `passes` with an explicit `EnumSet` of what may pass, not name matching. `isSceneAction` covers the swallowed values and `WALK`.
+- [x] **Step 3:** Write the failing flow tests: in EYE, `MenuOptionClicked` with an attack is consumed and `Walk here` is not; with the setting
   off `Walk here` is consumed; in ORBIT and in a held reach nothing is consumed; in ORBIT
   with the engine still in mode 1 the attack is consumed; during the glide out `Walk here` is too. `aLandedClickMakesAShortPressAReach`: press `3`, click an NPC at
   200 ms, release at 250 ms: back to the eyes. Without the click you stay out. The same for `Take` on a ground item.
-- [ ] **Step 4:** Implement in an `onMenuOptionClicked` subscriber, which calls `EyeKey.clickLanded()` for a scene action in ORBIT. Do not add, change or trigger menu entries.
-- [ ] **Step 5:** Add `firstperson/semgrep/adr-0003-no-sent-actions.yaml` as ADR-0003's enforcement table describes it. Show it failing on a scratch file with one
+- [x] **Step 4:** Implement in an `onMenuOptionClicked` subscriber, which calls `EyeKey.clickLanded()` for a scene action in ORBIT. Do not add, change or trigger menu entries.
+- [x] **Step 5:** Add `firstperson/semgrep/adr-0003-no-sent-actions.yaml` as ADR-0003's enforcement table describes it. Show it failing on a scratch file with one
   call and one method reference of each kind, and passing on `src/main`.
-- [ ] **Step 6:** Run the checks; commit `feat: swallow scene clicks other than walking in eye view`.
+- [x] **Step 6:** Run the checks; commit `feat: swallow scene clicks other than walking in eye view`.
+
+**Built 2026-12-29.** The menu action now decides, and `FirstPersonMouseHandler` is deleted with its minimap lookup: a mouse press cannot tell the
+inventory from the scene, a menu action can. The 0.4 s after a tap also blocks scene clicks only.
+
+- `[assumed]` A minimap click does not arrive as `WALK`. If it does, *Leave on click* and *Click to walk* off would affect it. Task 9 tries both.
+- The close-up tests clicked people straight from eye view, which the game does not allow. They now lean out first.
 
 ---
 
@@ -574,6 +580,8 @@ default `true`.
 | Alt-tab while holding `3` | Back in your eyes, NPCs all visible |
 | Teleport and hop worlds in eye view | Teleport keeps eye view; a hop lands in the normal camera |
 | Turn *Click to walk in eye view* off | Ground clicks do nothing; the minimap still walks you |
+| Turn *Leave on click* on, click the minimap | You walk and stay in eye view |
+| Lean out, and click a potion or a prayer before the camera has arrived | It works at once |
 | *Glide* on each setting | Off cuts; the others differ in speed |
 
   If the first two rows are slow, log the drawn pitch from login: the floor is not falling in the normal camera, and the spec's first settling

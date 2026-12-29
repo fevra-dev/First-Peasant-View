@@ -147,7 +147,7 @@ class FirstPersonOverlay extends Overlay
 
 		graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
 
-		if (plugin.isSettlingForInput())
+		if (plugin.isSettling())
 		{
 			// Camera in flight after a view switch: clicks are guarded
 			// for ~0.4s, the amber dot says "one beat".

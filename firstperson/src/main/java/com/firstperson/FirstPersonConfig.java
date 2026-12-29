@@ -166,6 +166,18 @@ public interface FirstPersonConfig extends Config
 		return false;
 	}
 
+	@ConfigItem(
+		keyName = "clickToWalkInEyeView",
+		name = "Click to walk",
+		description = "Clicking the ground in eye view walks there",
+		section = eyeView,
+		position = 5
+	)
+	default boolean clickToWalkInEyeView()
+	{
+		return true;
+	}
+
 	@ConfigSection(
 		name = "Looking around",
 		description = "How the camera follows your hand",

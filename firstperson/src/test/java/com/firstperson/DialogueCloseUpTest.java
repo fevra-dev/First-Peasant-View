@@ -14,11 +14,10 @@ import java.util.List;
 import java.util.function.Consumer;
 import net.runelite.api.GameState;
 import net.runelite.api.Hitsplat;
-import net.runelite.api.MenuEntry;
+import net.runelite.api.MenuAction;
 import net.runelite.api.NPC;
 import net.runelite.api.events.HitsplatApplied;
 import net.runelite.api.events.InteractingChanged;
-import net.runelite.api.events.MenuOptionClicked;
 import net.runelite.api.events.NpcDespawned;
 import net.runelite.api.gameval.InterfaceID;
 import net.runelite.api.gameval.VarbitID;
@@ -61,8 +60,18 @@ public class DialogueCloseUpTest
 
 	private void click(FakeClient.Person person)
 	{
-		MenuEntry entry = FakeClient.proxy(MenuEntry.class, (name, args) -> name.equals("getNpc") ? person.npc : null);
-		rig.eventBus.post(new MenuOptionClicked(entry));
+		boolean fromYourEyes = rig.plugin.getCameraState() == EYE;
+		if (fromYourEyes)
+		{
+			rig.eyeKeyDown();
+			rig.passMs(Glide.OUT_MS);
+		}
+		assertTrue("the click lands", rig.actionReachesGame(MenuAction.NPC_FIRST_OPTION, person.npc));
+		if (fromYourEyes)
+		{
+			rig.eyeKeyUp();
+			rig.passMs(Glide.IN_MS);
+		}
 	}
 
 	private void speaks(int type, int id)
@@ -935,10 +944,10 @@ public class DialogueCloseUpTest
 		rig.playMs(200);
 		assertTrue(isCloseUp());
 		assertTrue(rig.typeReachesGame(' '));
-		assertTrue(rig.clickReachesGame(400, 300));
+		assertTrue(rig.actionReachesGame(MenuAction.WIDGET_CONTINUE));
 		rig.playMs(1000);
 		assertTrue(rig.typeReachesGame('1'));
-		assertTrue(rig.clickReachesGame(400, 300));
+		assertTrue(rig.actionReachesGame(MenuAction.WIDGET_CONTINUE));
 	}
 
 	@Test

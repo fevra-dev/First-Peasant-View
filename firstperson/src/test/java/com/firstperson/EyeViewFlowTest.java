@@ -7,13 +7,13 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
-import java.awt.Rectangle;
 import java.awt.event.KeyEvent;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import net.runelite.api.GameState;
 import net.runelite.api.Hitsplat;
+import net.runelite.api.MenuAction;
 import net.runelite.api.NPC;
 import net.runelite.api.Player;
 import net.runelite.api.coords.LocalPoint;
@@ -1518,31 +1518,102 @@ public class EyeViewFlowTest
 		return rig.game.yawTarget - before;
 	}
 
-	@Test
-	public void clicksDuringTheGlideOutAreSwallowed() throws Exception
+	private static final List<MenuAction> IN_THE_SCENE = List.of(MenuAction.NPC_SECOND_OPTION, MenuAction.GROUND_ITEM_THIRD_OPTION, MenuAction.WALK);
+
+	private static void assertScene(String when, boolean clickable, PluginRig rig)
 	{
-		rig.game.widgets.put(InterfaceID.Toplevel.MINIMAP, FakeClient.widgetAt(new Rectangle(700, 0, 100, 100)));
-		rig.pressEyeKey();
-		assertTrue("walking in eye view", rig.clickReachesGame(400, 300));
-		rig.set("firstperson", "autoDropOnClick", true);
+		assertInterfaceWorks(when, rig);
+		for (MenuAction action : IN_THE_SCENE)
+		{
+			assertEquals(when + ": " + action, clickable, rig.actionReachesGame(action));
+		}
+	}
+
+	private static void assertInterfaceWorks(String when, PluginRig rig)
+	{
+		assertTrue(when + ": the press on the inventory", rig.clickReachesGame(650, 400));
+		assertTrue(when + ": the item", rig.actionReachesGame(MenuAction.CC_OP));
+	}
+
+	@Test
+	public void theInventoryWorksWhileTheViewMoves() throws Exception
+	{
+		rig = in(EYE);
 		rig.eyeKeyDown();
 		rig.passMs(OUT_MS / 2);
-		assertFalse("scene", rig.clickReachesGame(400, 300));
-		assertTrue("minimap", rig.clickReachesGame(750, 50));
-		rig.passMs(10);
-		assertView("no drop", EYE, rig);
-		rig.passMs(OUT_MS / 2 - 10);
+		assertView("no click has cut the glide short", EYE, rig);
+		assertScene("on the way out", false, rig);
+		rig.passMs(OUT_MS / 2);
 		assertView(ORBIT, rig);
-		assertTrue("on arrival", rig.clickReachesGame(400, 300));
-
-		rig.passMs(400);
+		assertScene("held", true, rig);
 		rig.eyeKeyUp();
-		rig.set("firstperson", "autoDropOnClick", false);
-		assertTrue("the glide back in", rig.clickReachesGame(400, 300));
+		assertInterfaceWorks("on the way in", rig);
+
 		rig.passMs(IN_MS);
 		rig.tapEyeKey();
 		rig.passMs(OUT_MS);
-		assertFalse("the view is still moving after a tap", rig.clickReachesGame(400, 300));
+		assertView(ORBIT, rig);
+		assertScene("just out after a tap", false, rig);
+		rig.passMs(400);
+		assertScene("out", true, rig);
+	}
+
+	@Test
+	public void inEyeViewYouCanOnlyWalk() throws Exception
+	{
+		assertTrue("off", rig.actionReachesGame(MenuAction.NPC_SECOND_OPTION));
+		rig = in(EYE);
+		assertTrue(rig.actionReachesGame(MenuAction.WALK));
+		assertFalse(rig.actionReachesGame(MenuAction.NPC_SECOND_OPTION));
+		rig.set("firstperson", "clickToWalkInEyeView", false);
+		assertFalse("walking switched off", rig.actionReachesGame(MenuAction.WALK));
+		assertInterfaceWorks("walking switched off", rig);
+		assertView("clicks do not leave", EYE, rig);
+	}
+
+	@Test
+	public void nothingIsAttackedUntilTheGameHasItsCameraBack() throws Exception
+	{
+		rig = in(ORBIT);
+		assertTrue(rig.actionReachesGame(MenuAction.NPC_SECOND_OPTION));
+		rig.game.cameraMode = MODE_DETACHED;
+		assertFalse(rig.actionReachesGame(MenuAction.NPC_SECOND_OPTION));
+		assertInterfaceWorks("detached", rig);
+	}
+
+	@Test
+	public void leaveOnClickIsForTheSceneOnly() throws Exception
+	{
+		rig = in(EYE);
+		rig.set("firstperson", "autoDropOnClick", true);
+		assertInterfaceWorks("in eye view", rig);
+		rig.frame();
+		assertView("the inventory is not the scene", EYE, rig);
+		assertFalse("used up", rig.actionReachesGame(MenuAction.WALK));
+		rig.frame();
+		assertView(ORBIT, rig);
+	}
+
+	@Test
+	public void aLandedClickMakesAShortPressAReach() throws Exception
+	{
+		for (MenuAction action : List.of(MenuAction.NPC_FIRST_OPTION, MenuAction.GROUND_ITEM_THIRD_OPTION))
+		{
+			assertView(action + " landed", EYE, afterAShortPressWith(action));
+		}
+		assertView("an item is not a reach", ORBIT, afterAShortPressWith(MenuAction.CC_OP));
+	}
+
+	private static PluginRig afterAShortPressWith(MenuAction action) throws Exception
+	{
+		PluginRig rig = in(EYE);
+		rig.set("firstperson", "glide", false);
+		rig.eyeKeyDown();
+		rig.passMs(200);
+		assertTrue(rig.actionReachesGame(action));
+		rig.passMs(50);
+		rig.eyeKeyUp();
+		return rig;
 	}
 
 	@Test

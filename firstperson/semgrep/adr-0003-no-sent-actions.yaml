@@ -1,0 +1,34 @@
+# ADR-0003 rules 1 and 5: the plugin may swallow a click, never make one.
+# Run: semgrep scan --config firstperson/semgrep/ firstperson/src/main
+rules:
+  - id: adr-0003-no-sent-actions
+    message: >
+      ADR-0003 rule 5: menu entries are never added, removed, reordered, changed or sent, and no input is made up.
+      To stop a click, consume the MenuOptionClicked event; to let one through, add its MenuAction to EyeClicks.
+    severity: ERROR
+    languages: [java]
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: $X.$M(...)
+              - pattern: $X::$M
+          - metavariable-regex:
+              metavariable: $M
+              regex: ^(menuAction|createMenuEntry|setMenuEntries|removeMenuEntry|createSubMenu|deleteSubMenu|dispatchEvent|postEvent|setOption|setTarget|setIdentifier|setParam0|setParam1|setForceLeftClick|setDeprioritized|onClick)$
+      - patterns:
+          - pattern-either:
+              - pattern: (MenuEntry $E).$M(...)
+              - pattern: $EVENT.getMenuEntry().$M(...)
+          - metavariable-regex:
+              metavariable: $M
+              regex: ^set
+      - patterns:
+          - pattern-either:
+              - pattern: new $T(...)
+              - pattern: $T::new
+          - metavariable-regex:
+              metavariable: $T
+              regex: ^(java\.awt\.(event\.)?)?(Robot|KeyEvent|MouseEvent|MouseWheelEvent)$
+    paths:
+      exclude:
+        - "**/src/test/**"

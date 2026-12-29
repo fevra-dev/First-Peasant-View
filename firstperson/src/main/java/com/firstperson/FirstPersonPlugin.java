@@ -7,6 +7,7 @@ import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.Actor;
 import net.runelite.api.Client;
 import net.runelite.api.GameState;
+import net.runelite.api.MenuAction;
 import net.runelite.api.NPC;
 import net.runelite.api.Player;
 import net.runelite.api.coords.LocalPoint;
@@ -28,7 +29,6 @@ import net.runelite.client.events.ConfigChanged;
 import net.runelite.client.events.PluginChanged;
 import net.runelite.client.game.SpriteManager;
 import net.runelite.client.input.KeyManager;
-import net.runelite.client.input.MouseManager;
 import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDescriptor;
 import net.runelite.client.ui.DrawManager;
@@ -256,12 +256,6 @@ public class FirstPersonPlugin extends Plugin
 	private RoofCheck roofCheck;
 
 	@Inject
-	private MouseManager mouseManager;
-
-	@Inject
-	private FirstPersonMouseHandler mouseHandler;
-
-	@Inject
 	private EyeKeyListener eyeKeyListener;
 
 	@Inject
@@ -293,6 +287,7 @@ public class FirstPersonPlugin extends Plugin
 	/** What a press of the eye view key that led out of eye view is doing now. */
 	private enum Reach { NONE, HELD, TAPPED }
 
+	private static final long SETTLE_MS = 400;
 	private static final long HIDE_NPCS_NANOS = 10_000_000_000L;
 
 	private Reach reach = Reach.NONE;
@@ -318,15 +313,9 @@ public class FirstPersonPlugin extends Plugin
 	// the debug overlay.
 	private int zoomMeasureCountdown;
 
-	// Cross-thread flags: written on AWT (mouse/hotkey), read+cleared on
-	// the client thread by the frame driver (ADR-0002 rule 5).
-	private volatile boolean pendingClickDrop;
-
 	private volatile boolean eyeFrameFailed;
 
-	// Set on every EYE -> ORBIT drop; the settle window and the
-	// click-guard read it. Client-thread written, AWT read.
-	private volatile long settleUntilMs;
+	private long settleUntilMs;
 
 	// Auto-return bookkeeping (client thread only): the last drop was
 	// combat-triggered, and combat has been quiet since this timestamp.
@@ -520,17 +509,7 @@ public class FirstPersonPlugin extends Plugin
 				: "closeness " + config.zoomCloseness());
 		}
 
-		// Per-frame widget-bounds cache for the AWT-side mouse handler
-		// (widget lookups are client-thread-only; the handler reads the
-		// cached rectangle — at worst one frame stale).
-		cachedMinimapBounds = findMinimapBounds();
 		closeUp.watch(nanoClock.getAsLong());
-
-		if (pendingClickDrop)
-		{
-			pendingClickDrop = false;
-			dropToOrbit(CameraStateMachine.CamEvent.SCENE_CLICK, nowMs, false);
-		}
 
 		switch (stateMachine.getState())
 		{
@@ -761,7 +740,7 @@ public class FirstPersonPlugin extends Plugin
 
 	private void stayOut()
 	{
-		settleUntilMs = System.currentTimeMillis() + FirstPersonMouseHandler.SETTLE_MS;
+		settleUntilMs = clockMs() + SETTLE_MS;
 		abandonReach();
 	}
 
@@ -1073,7 +1052,7 @@ public class FirstPersonPlugin extends Plugin
 	{
 		eyeKey.clear();
 		endReach();
-		settleUntilMs = System.currentTimeMillis() + FirstPersonMouseHandler.SETTLE_MS;
+		settleUntilMs = clockMs() + SETTLE_MS;
 		onLeftEye(combatTriggered);
 		// Re-apply orbit zoom: EYE ignored the varcs (spec: zoom across
 		// states). Already on the client thread (frame driver), invoke
@@ -1166,34 +1145,6 @@ public class FirstPersonPlugin extends Plugin
 		settlingPitch = false;
 	}
 
-	// Minimap bounds cache: client thread writes each frame, AWT reads.
-	private volatile java.awt.Rectangle cachedMinimapBounds;
-
-	/**
-	 * The minimap component id differs per layout mode; try each known
-	 * toplevel (fixed, resizable-classic, resizable-modern, osm) and
-	 * take the first visible one. Client thread only — the frame driver
-	 * caches the result for the AWT-side mouse handler.
-	 */
-	private java.awt.Rectangle findMinimapBounds()
-	{
-		int[] candidates = {
-			net.runelite.api.gameval.InterfaceID.Toplevel.MINIMAP,
-			net.runelite.api.gameval.InterfaceID.ToplevelOsrsStretch.MAP_MINIMAP,
-			net.runelite.api.gameval.InterfaceID.ToplevelPreEoc.MAP_MINIMAP,
-			net.runelite.api.gameval.InterfaceID.ToplevelOsm.MAP_MINIMAP,
-		};
-		for (int id : candidates)
-		{
-			net.runelite.api.widgets.Widget w = client.getWidget(id);
-			if (w != null && !w.isHidden())
-			{
-				return w.getBounds();
-			}
-		}
-		return null;
-	}
-
 	/** The camera is out because the key says so: on its way there, or held there. */
 	boolean isReaching()
 	{
@@ -1219,39 +1170,29 @@ public class FirstPersonPlugin extends Plugin
 		return unitsAhead < -EyeCameraDriver.LEAN_BACK_UNITS;
 	}
 
-	// === Accessors used by the mouse handler (AWT thread) ===
 	boolean isEyeStateForInput()
 	{
 		return active && stateMachine.getState() == CameraStateMachine.CamState.EYE;
 	}
 
-	boolean isGlidingOutForInput()
+	private boolean isGlidingOut()
 	{
-		Glide current = glide;
-		return isEyeStateForInput() && current != null && current.isOutward();
+		return isEyeStateForInput() && glide != null && glide.isOutward();
 	}
 
-	/**
-	 * Minimap clicks pass through untouched in EYE (eighth-session
-	 * request): minimap walking doesn't depend on the 3D projection, so
-	 * it can't misclick — and if the engine accepts walk commands in
-	 * mode 1 (the live question), this is watch-your-character-walk
-	 * navigation without ever leaving eye view.
-	 */
-	boolean isPointOverMinimap(int x, int y)
+	boolean isSettling()
 	{
-		java.awt.Rectangle r = cachedMinimapBounds;
-		return r != null && r.contains(x, y);
+		return active && clockMs() < settleUntilMs;
 	}
 
-	boolean isSettlingForInput()
+	private boolean letsThrough(MenuAction action)
 	{
-		return active && System.currentTimeMillis() < settleUntilMs;
-	}
-
-	void requestClickDrop()
-	{
-		pendingClickDrop = true;
+		if (isGlidingOut() || isSettling())
+		{
+			return !EyeClicks.isSceneAction(action);
+		}
+		boolean detached = isEyeStateForInput() || client.getCameraMode() == 1;
+		return !detached || EyeClicks.passes(action, config.clickToWalkInEyeView() && !config.autoDropOnClick());
 	}
 
 	private void applyLiveZoom(int zoom)
@@ -1427,7 +1368,6 @@ public class FirstPersonPlugin extends Plugin
 		active = true;
 		keyManager.registerKeyListener(lookKeyListener);
 		keyManager.registerKeyListener(lookHandler); // arrow-key look
-		mouseManager.registerMouseListener(mouseHandler);
 		renderCallbackManager.register(renderCallback);
 		overrideStreak = 0;
 		cameraOverridden = false;
@@ -1460,14 +1400,12 @@ public class FirstPersonPlugin extends Plugin
 		keyManager.unregisterKeyListener(lookKeyListener);
 		keyManager.unregisterKeyListener(lookHandler);
 		lookHandler.clearArrows();
-		mouseManager.unregisterMouseListener(mouseHandler);
 		renderCallbackManager.unregister(renderCallback);
 		lookHandler.setLookHeld(false);
 		eyeKey.clear();
 		endReach();
 		cameraOverridden = false;
 		autoWriter.reset();
-		pendingClickDrop = false;
 		combatDropArmed = false;
 		combatZoomCurrent = -1;
 		indoorEngaged = false;
@@ -1685,6 +1623,20 @@ public class FirstPersonPlugin extends Plugin
 	@Subscribe
 	public void onMenuOptionClicked(MenuOptionClicked event)
 	{
+		MenuAction action = event.getMenuAction();
+		if (!letsThrough(action))
+		{
+			event.consume();
+			if (config.autoDropOnClick() && !isGlidingOut())
+			{
+				dropToOrbit(CameraStateMachine.CamEvent.SCENE_CLICK, System.currentTimeMillis(), false);
+			}
+			return;
+		}
+		if (EyeClicks.isSceneAction(action) && stateMachine.getState() == CameraStateMachine.CamState.ORBIT)
+		{
+			eyeKey.clickLanded();
+		}
 		NPC npc = event.getMenuEntry().getNpc();
 		if (npc != null)
 		{

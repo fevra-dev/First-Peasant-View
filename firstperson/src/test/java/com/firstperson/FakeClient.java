@@ -1,6 +1,5 @@
 package com.firstperson;
 
-import java.awt.Rectangle;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -13,6 +12,7 @@ import net.runelite.api.Constants;
 import net.runelite.api.GameState;
 import net.runelite.api.IndexedObjectSet;
 import net.runelite.api.Menu;
+import net.runelite.api.MenuAction;
 import net.runelite.api.MenuEntry;
 import net.runelite.api.NPC;
 import net.runelite.api.NPCComposition;
@@ -237,14 +237,14 @@ class FakeClient
 		return proxy(Widget.class, (name, args) -> name.equals("getOnKeyListener") ? new Object[0] : null);
 	}
 
-	static Widget widgetAt(Rectangle bounds)
-	{
-		return proxy(Widget.class, (name, args) -> name.equals("getBounds") ? bounds : null);
-	}
-
 	static Widget hiddenWidget()
 	{
 		return proxy(Widget.class, (name, args) -> name.equals("isSelfHidden") ? true : null);
+	}
+
+	static MenuEntry menuEntry(MenuAction action, NPC npc)
+	{
+		return proxy(MenuEntry.class, (name, args) -> name.equals("getType") ? action : name.equals("getNpc") ? npc : null);
 	}
 
 	interface Answers
