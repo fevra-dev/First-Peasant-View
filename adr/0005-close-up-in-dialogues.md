@@ -1,6 +1,6 @@
 # ADR-0005 — In eye view, a dialogue you started gets a close-up
 
-**Status:** Proposed (grilled 2026-12-28, waiting for operator sign-off) · **Date:** 2026-12-28
+**Status:** Accepted (grilled 2026-12-28, operator sign-off 2026-12-28) · **Date:** 2026-12-28
 **Supersedes:** — Extends ADR-0003 rule 4 (one more pitch writer) and rule 7 (one more question for RuneLite), and ADR-0002 rule 3 (the automatic
 yaw writer also runs in eye view). Every other rule stands. · **Superseded-by:** —
 

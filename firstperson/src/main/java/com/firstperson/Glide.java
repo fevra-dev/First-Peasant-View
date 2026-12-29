@@ -7,33 +7,31 @@ final class Glide
 	static final double LOG_SCALE_PER_ZOOM = 0.00271;
 	private static final double NANOS_PER_MS = 1_000_000.0;
 	private static final double NO_WAY_LEFT = 0.001;
+	static final int IN_MS = 650;
+	static final int OUT_MS = 400;
 
 	private final double targetUnits;
-	private final GlideSpeed speed;
-	private final GlideStyle style;
+	private final boolean cut;
 	private final double eyeSize;
 	private final double eyeUnits;
 	private double eyePitch;
 	private double outsideSize;
 	private double outsideUnits;
 	private double outsidePitch;
-	private int widestZoom;
 	private Bend bend;
 	private volatile boolean outward;
 	private long startNanos;
 
-	Glide(Framing orbit, Framing eye, double targetUnits, GlideSpeed speed, GlideStyle style, boolean outward, long nowNanos)
+	Glide(Framing orbit, Framing eye, double targetUnits, boolean cut, boolean outward, long nowNanos)
 	{
 		this.targetUnits = targetUnits;
-		this.speed = speed;
-		this.style = style;
+		this.cut = cut;
 		this.eyeSize = logSize(eye);
 		this.eyeUnits = eye.cameraUnits;
 		this.eyePitch = eye.pitch;
 		this.outsideSize = logSize(orbit);
 		this.outsideUnits = orbit.cameraUnits;
 		this.outsidePitch = orbit.pitch;
-		this.widestZoom = Math.min(orbit.zoom, eye.zoom);
 		this.outward = outward;
 		this.startNanos = nowNanos;
 	}
@@ -43,7 +41,7 @@ final class Glide
 		double progress = progress(nowNanos);
 		if (bend != null)
 		{
-			double size = size(nowNanos) + style.shrink(progress);
+			double size = size(nowNanos);
 			double units = outsideUnits(nowNanos);
 			double pitch = pitchNow(nowNanos);
 			bend = null;
@@ -51,9 +49,9 @@ final class Glide
 			outsidePitch = beyond(eyePitch, pitch, 1 - progress);
 			outsideUnits = units;
 		}
+		double left = 1 - timeFraction(nowNanos);
 		outward = !outward;
-		double travelled = outward ? 1 - progress : progress;
-		startNanos = nowNanos - Math.round(style.timeToTravel(travelled) * lengthMs() * NANOS_PER_MS);
+		startNanos = nowNanos - Math.round(left * lengthMs() * NANOS_PER_MS);
 	}
 
 	/** Bends the rest of the way out towards another camera, without a jump, a stop or a detour, arriving when it would have anyway. */
@@ -68,7 +66,6 @@ final class Glide
 		next.size = new Curve(size(nowNanos), logSize(camera), (size(nowNanos) - size(before)) * msLeft);
 		next.pitch = new Curve(pitchNow(nowNanos), camera.pitch, (pitchNow(nowNanos) - pitchNow(before)) * msLeft);
 		bend = next;
-		widestZoom = Math.min(widestZoom, camera.zoom);
 	}
 
 	boolean isOutward()
@@ -84,15 +81,16 @@ final class Glide
 	/** 0 at the normal camera, 1 in the eyes. */
 	double progress(long nowNanos)
 	{
-		double travelled = style.travelled(timeFraction(nowNanos));
+		double t = timeFraction(nowNanos);
+		double travelled = t * t * (3 - 2 * t);
 		return outward ? 1 - travelled : travelled;
 	}
 
-	/** Solved so that whatever is targetUnits away changes size on screen as the style says, however the camera's distance changes. */
+	/** Solved so that whatever is targetUnits away changes size on screen evenly, however the camera's distance changes. */
 	int zoom(long nowNanos)
 	{
 		double units = targetUnits + between(outsideUnits(nowNanos), eyeUnits, progress(nowNanos));
-		return Math.max(widestZoom, (int) Math.round((size(nowNanos) + Math.log(units)) / LOG_SCALE_PER_ZOOM));
+		return (int) Math.round((size(nowNanos) + Math.log(units)) / LOG_SCALE_PER_ZOOM);
 	}
 
 	int pitch(long nowNanos)
@@ -109,8 +107,7 @@ final class Glide
 
 	private double size(long nowNanos)
 	{
-		double progress = progress(nowNanos);
-		return bend != null ? bend.size.at(bend.timeFraction(nowNanos)) : between(outsideSize, eyeSize, progress) - style.shrink(progress);
+		return bend != null ? bend.size.at(bend.timeFraction(nowNanos)) : between(outsideSize, eyeSize, progress(nowNanos));
 	}
 
 	private double pitchNow(long nowNanos)
@@ -135,7 +132,11 @@ final class Glide
 
 	private int lengthMs()
 	{
-		return outward ? speed.outMs : speed.inMs;
+		if (cut)
+		{
+			return 0;
+		}
+		return outward ? OUT_MS : IN_MS;
 	}
 
 	private static double fraction(long nanos, double ms)

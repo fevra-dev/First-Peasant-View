@@ -21,7 +21,7 @@ eyes. Today's defaults assume the reverse.
 |---|---|
 | Press `3` in normal play | The view glides into your eyes. No `1` first. |
 | Walk, look and fight | You stay in your eyes. Being attacked does not throw you out. |
-| Hold `3` | The camera leans out in 0.15 s. The cursor steers as it does while holding `2`. Click normally. Let go and you glide back. |
+| Hold `3` | The camera leans out in 0.4 s. The cursor steers as it does while holding `2`. Click normally. Let go and you glide back. |
 | Tap `3` | You leave for the normal camera, at your own zoom, and stay there until you tap again. |
 | Come back | Your look height and zoom are as you left them. |
 | Press `1` | The whole plugin turns off, as today. |
@@ -107,8 +107,8 @@ The engine draws with an angle it settles after our last chance to write, so the
 - Zoom follows distance during the glide, so the monster's size on screen changes evenly instead of ballooning. The fitted relation is
   `scale = 472 * e^(0.00271 * (zoom - 128))`.
 - Pitch eases along with it.
-- One setting, *Glide*: Off, Quick (150 ms in, 90 out), Normal (250, 150), Slow (400, 240). Off is a cut. Default Normal.
-  Slower (650, 400) and Slowest (1000, 600), and a *Glide style*, were added for trying out after Task 5.
+- 650 ms to your eyes, 400 ms out, starting and stopping gently. `[operator]` Picked from five speeds and four movements after two sessions; the others
+  are in `docs/ideas/2026-12-28-glide-options.md`. One setting, *Glide between views*: off is a cut.
 - Every forced exit (cutscene, conflict, error, logout, turning the plugin off) is a cut. Only the player's own key glides.
 - Pressing `3` during a glide in reverses it from where it is.
 - `[operator]` "very smooth and yes".
@@ -118,10 +118,8 @@ The engine draws with an angle it settles after our last chance to write, so the
 - Pressing `3` in eye view starts the glide out at once. Released within 300 ms it was a tap, and you stay out. Held longer, letting go
   brings you back. A click that lands on something during the press makes it a reach, however short it was.
 - Scene clicks during the glide out are swallowed, so an early attack click cannot turn into a walk.
-- **A tap is one movement.** Let go on the way out and the camera bends towards the player's own, arriving when it would have anyway. Only a
-  tap that outlasts the way out (possible on Quick, Normal and Slow) still has two parts, as follows.
-- **After such a tap,** zoom and tilt ease, as long as the way out takes, from the reach framing to the player's own, as saved on entering eye view. If the plugin
-  was started with `3`, that is the plugin's normal camera with its own settings. `[operator]` Confirmed.
+- **A tap is one movement.** Let go on the way out and the camera bends towards the player's own zoom and tilt, as saved on entering eye view,
+  arriving when it would have anyway. If the plugin was started with `3`, that is the plugin's normal camera with its own settings. `[operator]` Confirmed.
 - Once the press is a hold (300 ms, or a click), the cursor steers as with the look key. Before that it may be a tap, which must not swing the view.
 - The reach camera tilts to at least pitch 400 (about 9° down). That is 2.3 tiles closer than at 1024 and aims higher up the monster.
 - The zoom is the smaller of two: the one that keeps the target the same size, and the largest that keeps its head in view. The target is

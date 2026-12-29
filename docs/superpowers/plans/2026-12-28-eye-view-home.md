@@ -453,9 +453,9 @@ Eye zoom 128, *Glide* Slow, *Look sensitivity* 10, *Lock zoom* off, *Relax pitch
   - the camera went to the reach framing (zoom 666) and then eased to the player's own. A tap is now one movement.
   - the cursor steered from the first moment of the press, so a tap swung the view: from tilt 470 to 708 after 97 ms, 855 after 139 ms, 1063 after
     197 ms. It now steers once the press is a hold.
-- **Still to do after the next session:** the operator picks a style; then remove the other styles and Slowest, and make the picks the defaults.
+- `[operator]` In the third session: "slower and smooth is good. archive the other ideas". Done: `docs/ideas/2026-12-28-glide-options.md`.
 - `[operator]` Asked about a set zoom in dialogues. `[measured]` The close-ups of Dr Ford (21:23:45 to 21:26:04) were made by scrolling eye view to
-  zoom 621, tilt 470. That also became the saved eye view zoom, so monsters are close up too. Not built: it needs an ADR (ADR-0003 rule 4).
+  zoom 621, tilt 470. That also became the saved eye view zoom, so monsters are close up too. Accepted as ADR-0005 the same evening, not built yet.
 
 ---
 

@@ -252,23 +252,13 @@ public interface FirstPersonConfig extends Config
 	}
 
 	@ConfigItem(
-		keyName = "glideSpeed",
-		name = "Glide",
-		description = "How fast the camera travels between the normal view and your eyes when you press the eye view key. Off switches at once. On the slow settings an attack takes longer, because clicks wait until the camera has arrived"
+		keyName = "glide",
+		name = "Glide between views",
+		description = "The camera travels to your eyes and back. Off: it jumps"
 	)
-	default GlideSpeed glideSpeed()
+	default boolean glide()
 	{
-		return GlideSpeed.NORMAL;
-	}
-
-	@ConfigItem(
-		keyName = "glideStyle",
-		name = "Glide style",
-		description = "How the camera moves on the way. Smooth: starts and stops evenly. Gentle: the same, softer at both ends. Soft landing: leaves at once and slows into place. Rush: the view widens on the way, so the world rushes past"
-	)
-	default GlideStyle glideStyle()
-	{
-		return GlideStyle.SMOOTH;
+		return true;
 	}
 
 	@ConfigItem(

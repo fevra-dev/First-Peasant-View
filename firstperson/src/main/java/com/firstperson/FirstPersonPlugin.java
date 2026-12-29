@@ -286,7 +286,7 @@ public class FirstPersonPlugin extends Plugin
 	private int orbitPitch;
 
 	/** What a press of the eye view key that led out of eye view is doing now. */
-	private enum Reach { NONE, HELD, TAPPED, EASING }
+	private enum Reach { NONE, HELD, TAPPED }
 
 	private static final long HIDE_NPCS_NANOS = 10_000_000_000L;
 
@@ -447,7 +447,7 @@ public class FirstPersonPlugin extends Plugin
 		}
 		if (active)
 		{
-			enterEyeView(CameraStateMachine.CamEvent.TOGGLE_EYE, nowMs, client.getCameraPitchTarget(), config.glideSpeed());
+			enterEyeView(CameraStateMachine.CamEvent.TOGGLE_EYE, nowMs, client.getCameraPitchTarget(), config.glide());
 		}
 		else
 		{
@@ -458,9 +458,9 @@ public class FirstPersonPlugin extends Plugin
 	private void letGo(EyeKey.Release release, long nowMs)
 	{
 		boolean onTheWayOut = stateMachine.getState() == CameraStateMachine.CamState.EYE;
-		log.info("[FPV] eye view key {} after {} ms {}: pitch {}, zoom {}, glide {} {}", release,
+		log.info("[FPV] eye view key {} after {} ms {}: pitch {}, zoom {}", release,
 			(nanoClock.getAsLong() - reachStartNanos) / 1_000_000, onTheWayOut ? "on the way out" : "outside",
-			client.getCameraPitchTarget(), currentZoom(), config.glideSpeed(), config.glideStyle());
+			client.getCameraPitchTarget(), currentZoom());
 		if (release == EyeKey.Release.TAP && onTheWayOut)
 		{
 			reach = Reach.TAPPED;
@@ -473,11 +473,12 @@ public class FirstPersonPlugin extends Plugin
 		}
 		else if (release == EyeKey.Release.HOLD && canEnterEyeView())
 		{
-			enterEyeView(CameraStateMachine.CamEvent.TOGGLE_EYE, nowMs, orbitPitch, config.glideSpeed());
+			enterEyeView(CameraStateMachine.CamEvent.TOGGLE_EYE, nowMs, orbitPitch, config.glide());
 		}
 		else
 		{
-			beginEase(nanoClock.getAsLong());
+			client.setCameraPitchTarget(orbitPitch);
+			stayOut();
 		}
 	}
 
@@ -639,7 +640,7 @@ public class FirstPersonPlugin extends Plugin
 			Framing eye = new Framing(currentZoom(), eyePitch, EyeCameraDriver.LEAN_BACK_UNITS);
 			Framing outside = new Framing(reachZoom(pitch), pitch, EyeCameraDriver.orbitDistance(pitch));
 			eyeDriver.beginGlideOut();
-			begin(new Glide(outside, eye, targetUnits(), config.glideSpeed(), config.glideStyle(), true, now));
+			begin(new Glide(outside, eye, targetUnits(), !config.glide(), true, now));
 		}
 		reach = Reach.HELD;
 		reachStartNanos = now;
@@ -678,37 +679,12 @@ public class FirstPersonPlugin extends Plugin
 		lookHandler.setReachLook(false);
 	}
 
-	/** After a tap that outlasted the way out: from the reach to the player's own camera. */
-	private void beginEase(long now)
+	private void stayOut()
 	{
-		lookHandler.setReachLook(false);
-		reach = Reach.EASING;
 		settleUntilMs = System.currentTimeMillis() + FirstPersonMouseHandler.SETTLE_MS;
-		int pitch = client.getCameraPitchTarget();
-		double cameraUnits = EyeCameraDriver.orbitDistance(pitch);
-		Framing own = new Framing(orbitZoomNow(), orbitPitch, cameraUnits);
-		Framing reached = new Framing(currentZoom(), pitch, cameraUnits);
-		begin(new Glide(own, reached, USUAL_TARGET_UNITS, config.glideSpeed(), GlideStyle.SMOOTH, true, now));
-		ease(now);
+		abandonReach();
 	}
 
-	private void ease(long now)
-	{
-		writeZoom(glide.zoom(now));
-		if (isTiltStillOurs())
-		{
-			writtenPitch = glide.pitch(now);
-			client.setCameraPitchTarget(writtenPitch);
-		}
-		if (glide.isDone(now))
-		{
-			endReach();
-			stopGliding();
-			applyOrbitZoom();
-		}
-	}
-
-	/** An automatic exit while the camera is already out: ADR-0003 rules 1 and 6. */
 	private void abandonReach()
 	{
 		if (reach == Reach.NONE)
@@ -740,9 +716,7 @@ public class FirstPersonPlugin extends Plugin
 			allowZoomUpTo(Math.max(EYE_ZOOM_MAX, currentZoom()));
 			if (reach == Reach.TAPPED)
 			{
-				settleUntilMs = System.currentTimeMillis() + FirstPersonMouseHandler.SETTLE_MS;
-				endReach();
-				applyOrbitZoom();
+				stayOut();
 			}
 			return;
 		}
@@ -801,10 +775,6 @@ public class FirstPersonPlugin extends Plugin
 		{
 			dropToOrbit(CameraStateMachine.CamEvent.FORCED_EXIT, nowMs, false);
 		}
-		else if (reach == Reach.EASING)
-		{
-			ease(nanoClock.getAsLong());
-		}
 	}
 
 	private void runOrbitFrame(long nowMs)
@@ -854,7 +824,7 @@ public class FirstPersonPlugin extends Plugin
 				combatDropArmed = false;
 				if (canEnterEyeView())
 				{
-					enterEyeView(CameraStateMachine.CamEvent.AUTO_RETURN, nowMs, client.getCameraPitchTarget(), GlideSpeed.OFF);
+					enterEyeView(CameraStateMachine.CamEvent.AUTO_RETURN, nowMs, client.getCameraPitchTarget(), false);
 					runEyeFrame(nowMs);
 				}
 			}
@@ -1033,7 +1003,7 @@ public class FirstPersonPlugin extends Plugin
 		saveEyeZoom();
 	}
 
-	private void enterEyeView(CameraStateMachine.CamEvent how, long nowMs, int pitchToReturnTo, GlideSpeed speed)
+	private void enterEyeView(CameraStateMachine.CamEvent how, long nowMs, int pitchToReturnTo, boolean glides)
 	{
 		eyeZoom = config.eyeZoom();
 		if (stateMachine.submit(how, nowMs) != CameraStateMachine.CamState.EYE)
@@ -1060,7 +1030,7 @@ public class FirstPersonPlugin extends Plugin
 		Framing orbit = new Framing(currentZoom(), drawnPitch, EyeCameraDriver.orbitDistance(drawnPitch));
 		Framing eye = new Framing(eyeZoom, lookHeight, EyeCameraDriver.LEAN_BACK_UNITS);
 		eyeDriver.beginGlide();
-		begin(new Glide(orbit, eye, targetUnits(), speed, config.glideStyle(), false, nanoClock.getAsLong()));
+		begin(new Glide(orbit, eye, targetUnits(), !glides, false, nanoClock.getAsLong()));
 	}
 
 	private int[] readOrbitZoom()
@@ -1411,7 +1381,7 @@ public class FirstPersonPlugin extends Plugin
 		int normalPitch = config.relaxPitch() ? FIRST_PERSON_PITCH_TARGET : UNRELAXED_HIGHEST_LOOK;
 		if (how == CameraStateMachine.CamEvent.ACTIVATE_EYE)
 		{
-			enterEyeView(how, System.currentTimeMillis(), normalPitch, config.glideSpeed());
+			enterEyeView(how, System.currentTimeMillis(), normalPitch, config.glide());
 			return;
 		}
 		stateMachine.submit(how, System.currentTimeMillis());

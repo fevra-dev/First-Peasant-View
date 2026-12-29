@@ -173,8 +173,8 @@ class PluginRig
 	void pressEyeKey()
 	{
 		tapEyeKey();
-		passMs(GlideSpeed.NORMAL.inMs);
-		passMs(GlideSpeed.NORMAL.outMs);
+		passMs(Glide.IN_MS);
+		passMs(Glide.OUT_MS);
 	}
 
 	void tapEyeKey()

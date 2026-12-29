@@ -2,7 +2,8 @@
 
 **Status:** Accepted (grilled and reviewed 2026-12-28, operator sign-off 2026-12-28) · **Date:** 2026-12-28
 **Supersedes:** ADR-0002 rule 6. Extends ADR-0002 rule 3. ADR-0002 rules 1, 2, 4 and 5 stand. ·
-**Superseded-by:** Rule 3, first line, superseded by ADR-0004, which also extends rule 2
+**Superseded-by:** Rule 3, first line, superseded by ADR-0004, which also extends rule 2. Rules 4 and 7
+extended by ADR-0005
 
 Tags: `[source]` read in code or published rules, `[measured]` from the client on 2026-12-28, `[assumed]` not tested yet.
 RuneLite source was read at 1.13.8. The hotkey behaviour was also confirmed in the bytecode of 1.13.10, the newest version in the build cache.
