@@ -330,14 +330,21 @@ Eye zoom 128, *Glide* Slow, *Lock zoom* off, *Relax pitch* off, *Face opponent* 
 
 **Second and third runs, the same evening.** Recording and script: `round6-arrows.log.gz` and `arrows.py` in the evidence folder.
 
-- `[operator]` After b088a24, "all looked good, no clipping either". Before it, all four arrow keys shook around hills. That commit made the
+- `[operator]` After b088a24, "all looked good"; clipping was first reported as gone, then found in three screenshots, see below. Before it, all four arrow keys shook around hills. That commit made the
   plugin turn the camera whichever way *left looks left* is set; the game's own arrow keys no longer do.
 - `[measured]` While steering, no frame turned or tilted back against the one before, in either view, standing or moving. In eye
   view the camera was 63 units from the eyes in the middle case, and within 72 in 95% of frames. The suspected lift of the tilt over slopes did not show up in the normal camera.
 - `[operator]` "Osman on the corner of my screen", near the scimitar seller. `[measured]` Those three screenshots were at eye zoom 128, the
   widest lens, looking 26 degrees down; talking to Osman, which looked good, was at 339. `[assumed]` The leaning figure is wide-lens
-  stretch, and the grey wedge in the bottom left corner is ground the game does not draw that far to the side. Not changed: 128 is what
+  stretch, and the grey wedge in the bottom left corner, which the operator confirms is the sky colour, is ground the game does not draw that far to the side. Not changed: 128 is what
   shows a giant's head.
+- `[operator]` Clipping in three screenshots (18:49:27, 18:49:35, 18:49:49): the wall beside you ends in a straight cut, and the top of a doorway
+  is missing. `[source]` RuneLite's GPU plugin passes 50 to `Mat4.projection`, which puts `2 * n` in the matrix, so nothing closer than 100
+  units is drawn (read at 1.13.8; 1.13.10 passes the same 50). `[measured]` `near_cut.py`: at 100 the wall lands within 12 units of the tile
+  edge in both wall shots, and the doorway is cut at 70 px where the screenshot shows about 62. 50 and 150 fit the walls worse.
+  **Not the 64-unit lean:** a wall runs past the camera wherever it stands along it, so moving forward or back does not help. Only a narrower
+  lens (about 550 when standing mid-tile, too narrow for fights) or an eye pushed sideways off the wall would, and in a corridor there is
+  nowhere to push it. Left alone for now. `[assumed]` RuneLite's renderer without the GPU plugin cuts closer; not tested.
 - `[operator]` The eye view key does nothing in a dialogue, and `` ` `` was suggested instead of `3`. Changing the key is not enough, because
   ADR-0003 rule 3 gives every key to the game there. Proposed, **not approved**: let it through unless it is a digit or space, or a typing
   box is open. That needs a new ADR.
