@@ -15,6 +15,8 @@ import net.runelite.api.events.BeforeRender;
 import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.events.HitsplatApplied;
 import net.runelite.api.events.InteractingChanged;
+import net.runelite.api.events.MenuOptionClicked;
+import net.runelite.api.events.NpcDespawned;
 import net.runelite.api.gameval.VarClientID;
 import net.runelite.api.gameval.VarbitID;
 import net.runelite.client.callback.ClientThread;
@@ -190,12 +192,12 @@ public class FirstPersonPlugin extends Plugin
 	// band the operator's favorite screenshots actually used (115-623),
 	// biased flat: a near-horizon "looking forward" entry.
 	private static final int FIRST_PERSON_PITCH_TARGET = 300;
-	private static final int LEVEL_PITCH = 1;
+	static final int LEVEL_PITCH = 1;
 	static final int FIRST_LOOK_HEIGHT = 220;
 	private static final int UNRELAXED_HIGHEST_LOOK = 1024;
 	static final int EYE_ZOOM_MIN = 128;
 	static final int EYE_ZOOM_MAX = 896;
-	private static final double NEAREST_TARGET_UNITS = 100;
+	static final double NEAREST_TARGET_UNITS = 100;
 	private static final double USUAL_TARGET_UNITS = 200;
 	private static final double USUAL_TARGET_HEIGHT = 240;
 
@@ -269,7 +271,7 @@ public class FirstPersonPlugin extends Plugin
 	private SpriteManager spriteManager;
 
 	@Inject
-	private DialogueProbe dialogueProbe;
+	private CloseUp closeUp;
 
 	LongSupplier nanoClock = System::nanoTime;
 	final EyeKey eyeKey = new EyeKey();
@@ -298,6 +300,7 @@ public class FirstPersonPlugin extends Plugin
 
 	private volatile Glide glide;
 	private boolean settlingPitch;
+	private boolean leftFromCloseUp;
 	private int writtenPitch = -1;
 	private int lookHeight = FIRST_LOOK_HEIGHT;
 	private int eyeZoom;
@@ -521,6 +524,7 @@ public class FirstPersonPlugin extends Plugin
 		// (widget lookups are client-thread-only; the handler reads the
 		// cached rectangle — at worst one frame stale).
 		cachedMinimapBounds = findMinimapBounds();
+		closeUp.watch(nanoClock.getAsLong());
 
 		if (pendingClickDrop)
 		{
@@ -565,7 +569,8 @@ public class FirstPersonPlugin extends Plugin
 		}
 		long now = nanoClock.getAsLong();
 		eyeDriver.observe(now);
-		if (glide != null)
+		runCloseUp(now);
+		if (glide != null && !closeUp.isBusy())
 		{
 			writeZoom(glide.zoom(now));
 		}
@@ -580,6 +585,59 @@ public class FirstPersonPlugin extends Plugin
 		{
 			finishGlide(now, nowMs);
 		}
+	}
+
+	private void runCloseUp(long now)
+	{
+		boolean steering = lookHandler.isSteering();
+		if (closeUp.isBusy())
+		{
+			closeUp.playerScrolled(currentZoom());
+			boolean tilted = !settlingPitch && client.getCameraPitchTarget() != (int) Math.round(closeUp.pitch());
+			if (!closeUp.isTiltYours() && (steering || tilted))
+			{
+				closeUp.playerSteers();
+				settlingPitch = false;
+			}
+		}
+		if (closeUp.isOver())
+		{
+			goBackFromCloseUp(config.glide() ? Glide.IN_MS : 0, now);
+		}
+		if (!steering && !isInCutscene() && (glide == null || !glide.isOutward()) && closeUp.isWanted())
+		{
+			closeUp.begin(glide, currentZoom(), now);
+			settleAgain();
+		}
+		if (closeUp.isMoving())
+		{
+			closeUp.advance(glide, eyeZoom, lookHeight, now);
+			writeZoom(closeUp.zoom());
+			allowZoomUpTo(EYE_ZOOM_MAX);
+			if (closeUp.isTiltYours())
+			{
+				settlingPitch = false;
+			}
+			if (!closeUp.isBusy() && glide == null)
+			{
+				applyEyeZoom();
+			}
+		}
+	}
+
+	private void goBackFromCloseUp(double lengthMs, long now)
+	{
+		closeUp.goBack(glide, currentZoom(), lengthMs, now);
+		if (!closeUp.isTiltYours())
+		{
+			settleAgain();
+		}
+	}
+
+	private void settleAgain()
+	{
+		settlingPitch = true;
+		writtenPitch = -1;
 	}
 
 	private boolean isTiltStillOurs()
@@ -598,25 +656,29 @@ public class FirstPersonPlugin extends Plugin
 			return;
 		}
 		int target = client.getCameraPitchTarget();
-		int wanted = glide != null ? glide.pitch(now) : lookHeight;
+		int wanted = closeUp.isBusy() ? (int) Math.round(closeUp.pitch()) : glide != null ? glide.pitch(now) : lookHeight;
 		writtenPitch = eyeDriver.easePitch(wanted);
 		if (writtenPitch != target)
 		{
 			client.setCameraPitchTarget(writtenPitch);
 		}
-		settlingPitch = glide != null || writtenPitch != wanted || client.getCameraPitch() > wanted;
+		settlingPitch = glide != null || closeUp.isMoving() || writtenPitch != wanted || client.getCameraPitch() > wanted;
 	}
 
 	/** At frame end only: by the time the next frame is drawn, the engine has swapped in a pitch target of its own (design, section 1). */
 	private void rememberEyeView()
 	{
+		if (closeUp.isBusy())
+		{
+			return;
+		}
 		if (!settlingPitch && (glide == null || !glide.isOutward()))
 		{
 			lookHeight = Math.max(LEVEL_PITCH, client.getCameraPitchTarget());
 		}
 		if (glide == null)
 		{
-			eyeZoom = Math.max(EYE_ZOOM_MIN, Math.min(EYE_ZOOM_MAX, currentZoom()));
+			eyeZoom = withinEyeZoom(currentZoom());
 		}
 	}
 
@@ -630,7 +692,13 @@ public class FirstPersonPlugin extends Plugin
 
 	private void leanOut(long now)
 	{
-		if (glide != null)
+		leftFromCloseUp = closeUp.isBusy();
+		if (glide != null && leftFromCloseUp)
+		{
+			glide.reverseFrom(currentZoom(), client.getCameraPitchTarget(), now);
+			settleAgain();
+		}
+		else if (glide != null)
 		{
 			glide.reverse(now);
 		}
@@ -645,6 +713,7 @@ public class FirstPersonPlugin extends Plugin
 			eyeDriver.beginGlideOut();
 			begin(new Glide(outside, eye, targetUnits(), !config.glide(), true, now));
 		}
+		closeUp.stop();
 		reach = Reach.HELD;
 		reachStartNanos = now;
 	}
@@ -654,8 +723,11 @@ public class FirstPersonPlugin extends Plugin
 		endReach();
 		glide.reverse(now);
 		glide.tiltFrom(client.getCameraPitchTarget(), lookHeight, now);
-		settlingPitch = true;
-		writtenPitch = -1;
+		settleAgain();
+		if (leftFromCloseUp)
+		{
+			goBackFromCloseUp(glide.msLeft(now), now);
+		}
 	}
 
 	private int reachZoom(int pitch)
@@ -702,8 +774,7 @@ public class FirstPersonPlugin extends Plugin
 	private void begin(Glide next)
 	{
 		glide = next;
-		settlingPitch = true;
-		writtenPitch = -1;
+		settleAgain();
 	}
 
 	private void finishGlide(long now, long nowMs)
@@ -724,7 +795,15 @@ public class FirstPersonPlugin extends Plugin
 			return;
 		}
 		glide = null;
-		applyEyeZoom();
+		if (!closeUp.isBusy())
+		{
+			applyEyeZoom();
+		}
+	}
+
+	static int withinEyeZoom(double zoom)
+	{
+		return (int) Math.round(Math.max(EYE_ZOOM_MIN, Math.min(EYE_ZOOM_MAX, zoom)));
 	}
 
 	private void applyEyeZoom()
@@ -1085,6 +1164,7 @@ public class FirstPersonPlugin extends Plugin
 
 	private void stopGliding()
 	{
+		closeUp.stop();
 		glide = null;
 		settlingPitch = false;
 	}
@@ -1288,7 +1368,6 @@ public class FirstPersonPlugin extends Plugin
 	@Override
 	protected void startUp()
 	{
-		eventBus.register(dialogueProbe);
 		keyManager.registerKeyListener(toggleListener);
 		keyManager.registerKeyListener(eyeKeyListener);
 		drawManager.registerEveryFrameListener(lookHandler);
@@ -1302,8 +1381,8 @@ public class FirstPersonPlugin extends Plugin
 	@Override
 	protected void shutDown()
 	{
-		eventBus.unregister(dialogueProbe);
 		clientThread.invoke(this::deactivate);
+		clientThread.invoke(() -> closeUp.clicked(null));
 		pluginEnabled = false;
 		clientThread.invoke(this::applyPitchRelaxer);
 		keyManager.unregisterKeyListener(toggleListener);
@@ -1548,10 +1627,21 @@ public class FirstPersonPlugin extends Plugin
 				clientThread.invoke(() ->
 				{
 					eyeZoom = config.eyeZoom();
-					if (stateMachine.getState() == CameraStateMachine.CamState.EYE && glide == null)
+					if (stateMachine.getState() == CameraStateMachine.CamState.EYE && glide == null && !closeUp.isBusy())
 					{
 						applyEyeZoom();
 						zoomMeasureCountdown = 90; // log the resulting cam-to-eye
+					}
+				});
+				break;
+			case "dialogueCloseness":
+				clientThread.invoke(() ->
+				{
+					closeUp.closenessChanged();
+					if (closeUp.isBusy())
+					{
+						writeZoom(closeUp.zoom());
+						allowZoomUpTo(EYE_ZOOM_MAX);
 					}
 				});
 				break;
@@ -1601,12 +1691,33 @@ public class FirstPersonPlugin extends Plugin
 			return;
 		}
 
+		if (event.getTarget() == local && isCombatWorthy(event.getSource()) && event.getSource() instanceof NPC)
+		{
+			closeUp.attackedBy((NPC) event.getSource());
+		}
+
 		// Incoming: something combat-worthy targeted us.
 		if (event.getTarget() == local && isCombatWorthy(event.getSource())
 			&& config.combatView() != FirstPersonConfig.CombatView.STAY)
 		{
 			dropToOrbit(CameraStateMachine.CamEvent.COMBAT, nowMs, true);
 		}
+	}
+
+	@Subscribe
+	public void onMenuOptionClicked(MenuOptionClicked event)
+	{
+		NPC npc = event.getMenuEntry().getNpc();
+		if (npc != null)
+		{
+			closeUp.clicked(npc);
+		}
+	}
+
+	@Subscribe
+	public void onNpcDespawned(NpcDespawned event)
+	{
+		closeUp.gone(event.getNpc());
 	}
 
 	/**
@@ -1624,6 +1735,7 @@ public class FirstPersonPlugin extends Plugin
 		}
 
 		long nowMs = System.currentTimeMillis();
+		closeUp.hit();
 		damageTaken.add(event.getHitsplat().getHitsplatType(), event.getHitsplat().getAmount(), nowMs);
 
 		if (config.combatView() != FirstPersonConfig.CombatView.STAY)

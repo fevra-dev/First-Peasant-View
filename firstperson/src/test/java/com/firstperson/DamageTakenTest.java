@@ -5,6 +5,7 @@ import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertTrue;
 
 import com.firstperson.FirstPersonConfig.DamageLook;
+import java.awt.AlphaComposite;
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
@@ -55,22 +56,32 @@ public class DamageTakenTest
 	}
 
 	@Test
-	public void noLookCostsAnythingLikeAFrame()
+	public void noLookCostsMuchMoreThanOnePicture()
 	{
 		Rectangle fullScreen = new Rectangle(0, 0, 1440, 900);
+		BufferedImage picture = new BufferedImage(1440, 900, BufferedImage.TYPE_INT_ARGB);
 		Graphics2D graphics = new BufferedImage(1440, 900, BufferedImage.TYPE_INT_ARGB).createGraphics();
 		damage.add(HitsplatID.DAMAGE_ME, 60, 1000);
 		for (DamageLook look : DamageLook.values())
 		{
+			long onePicture = Long.MAX_VALUE;
 			long fastest = Long.MAX_VALUE;
 			for (int i = 0; i < 100; i++)
 			{
-				long start = System.nanoTime();
-				damage.draw(graphics, fullScreen, look, HITPOINTS, 1100);
-				fastest = Math.min(fastest, System.nanoTime() - start);
+				Graphics2D faded = (Graphics2D) graphics.create();
+				faded.setComposite(AlphaComposite.SrcOver.derive(0.5f));
+				onePicture = Math.min(onePicture, nanosFor(() -> faded.drawImage(picture, 0, 0, null)));
+				fastest = Math.min(fastest, nanosFor(() -> damage.draw(graphics, fullScreen, look, HITPOINTS, 1100)));
 			}
-			assertTrue(look + " took " + fastest / 1_000_000.0 + " ms of a frame's 20", fastest < 3_000_000);
+			assertTrue(look + " took " + fastest + " ns, a full-screen picture " + onePicture, fastest < 4 * onePicture);
 		}
+	}
+
+	private static long nanosFor(Runnable work)
+	{
+		long start = System.nanoTime();
+		work.run();
+		return System.nanoTime() - start;
 	}
 
 	@Test

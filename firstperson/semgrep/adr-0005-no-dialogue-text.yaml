@@ -1,0 +1,14 @@
+# ADR-0005 rule 10: the close-up knows who speaks by id. What is said is never read, logged or stored.
+rules:
+  - id: adr-0005-no-dialogue-text
+    message: >
+      ADR-0005 rule 10: the dialogue close-up may read ids only. Do not read
+      a widget's text or name, and do not log anything about a conversation.
+    severity: ERROR
+    languages: [java]
+    patterns:
+      - pattern-regex: "(\\.|::)\\s*getText\\b|\\blog\\s*\\."
+    paths:
+      include:
+        - "**/src/main/java/com/firstperson/CloseUp*.java"
+        - "**/src/main/java/com/firstperson/Conversation.java"

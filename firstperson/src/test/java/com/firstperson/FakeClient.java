@@ -2,16 +2,20 @@ package com.firstperson;
 
 import java.awt.Rectangle;
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import net.runelite.api.Actor;
 import net.runelite.api.Client;
 import net.runelite.api.Constants;
 import net.runelite.api.GameState;
+import net.runelite.api.IndexedObjectSet;
 import net.runelite.api.Menu;
 import net.runelite.api.MenuEntry;
 import net.runelite.api.NPC;
+import net.runelite.api.NPCComposition;
 import net.runelite.api.Player;
 import net.runelite.api.Point;
 import net.runelite.api.Scene;
@@ -53,6 +57,7 @@ class FakeClient
 		InterfaceID.Chatbox.UNIVERSE, visibleWidget(),
 		InterfaceID.Chatbox.MES_LAYER_HIDE, visibleWidget(),
 		InterfaceID.Chatbox.CHATDISPLAY, visibleWidget()));
+	final List<NPC> people = new ArrayList<>();
 	private String failing;
 
 	final Player player = proxy(Player.class, (name, args) ->
@@ -91,6 +96,7 @@ class FakeClient
 			case "getSizeX": case "getSizeY": return 104;
 			case "isTopLevel": return true;
 			case "getScene": return scene;
+			case "npcs": return proxy(IndexedObjectSet.class, (method, none) -> method.equals("iterator") ? people.iterator() : null);
 			default: return null;
 		}
 	});
@@ -157,6 +163,39 @@ class FakeClient
 				default: return null;
 			}
 		});
+	}
+
+	/** Someone who can be clicked and talked to, and who can move, change or attack while a test runs. */
+	class Person
+	{
+		int id = 7;
+		int shownId = 7;
+		int east;
+		int north;
+		int height = 196;
+		int combatLevel;
+		Actor target;
+
+		final NPC npc = proxy(NPC.class, (name, args) ->
+		{
+			switch (name)
+			{
+				case "getLocalLocation": return new LocalPoint(6400 + east, 6400 + north, -1);
+				case "getId": return shownId;
+				case "getComposition": return proxy(NPCComposition.class, (field, none) -> field.equals("getId") ? id : null);
+				case "getLogicalHeight": return height;
+				case "getCombatLevel": return combatLevel;
+				case "getInteracting": return target;
+				default: return null;
+			}
+		});
+
+		Person(int east, int north)
+		{
+			this.east = east;
+			this.north = north;
+			people.add(npc);
+		}
 	}
 
 	/** What the scroll wheel and the game's own zoom script do: move the zoom, up to its limit. */

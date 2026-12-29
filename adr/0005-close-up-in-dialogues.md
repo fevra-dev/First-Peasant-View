@@ -145,6 +145,27 @@ Nothing is built yet. Each rule gets a case in `EyeViewFlowTest`, seen failing f
 To confirm in the real client before the rest is built, by logging only: which id the portrait has for a changed NPC, how long the gap between two
 lines is, and whether an NPC's reported height is its real height. If the gap is longer than 1.2 s, rule 5's number changes with it.
 
+## Addendum, 2026-12-28: built, and what the client showed
+
+The three open facts, from 9 dialogues logged by a temporary probe (a668e53, since deleted) `[measured]`:
+
+- **Id:** for the two NPCs whose id a quest had changed (4286 and 11580), the portrait had the plain id (6165 and 11645). The code accepts either.
+- **Gap between two lines:** none was ever seen. The shortest time without a dialogue was 3.6 s, between two conversations. 1.2 s stands.
+- **Height:** the reported height equalled the model's height every time, 193 to 236.
+
+Two things differ from the text above:
+
+- **Rule 3, someone small.** Below a height of 180, more than the top 40% is shown; at 130 and below, all of them. The operator picked a goblin picture
+  as the right distance "for smaller creature like goblin" `[operator]`: eye zoom 440, tilt 1488. This rule gives 487 and 1518 at one tile; 40%
+  would have given 824. That goblin was an opponent, not someone talking, so the close-up on a small NPC is still to be seen in the client.
+- **Rule 2, the turn.** It speeds up and slows down like the glide, and 160 degrees a second is its fastest moment. A half turn takes 1.7 s, not 1.1 s.
+
+Found while building: `AutoCameraWriter` was not a singleton, so a second class asking for it got its own copy with its own record of what it last wrote,
+which ADR-0002 rule 3 forbids. It is one now.
+
+*Dialogue closeness* is a number of zoom steps added to the worked-out zoom, from -400 to 400. The rules are tested in `DialogueCloseUpTest`, and rule 10 by
+`firstperson/semgrep/adr-0005-no-dialogue-text.yaml`. Not yet played in the client.
+
 ## Output Schema Impact
 
 **Schema Change Type:** none

@@ -12,7 +12,7 @@ final class Glide
 
 	private final double targetUnits;
 	private final boolean cut;
-	private final double eyeSize;
+	private double eyeSize;
 	private final double eyeUnits;
 	private double eyePitch;
 	private double outsideSize;
@@ -36,6 +36,21 @@ final class Glide
 		this.startNanos = nowNanos;
 	}
 
+	/** Turns back out from a zoom and tilt that something else chose on the way in. */
+	void reverseFrom(int zoom, int pitch, long nowNanos)
+	{
+		double way = progress(nowNanos);
+		double sizeNow = zoom * LOG_SCALE_PER_ZOOM - Math.log(targetUnits + cameraUnits(nowNanos));
+		eyeSize = beyond(outsideSize, sizeNow, way);
+		eyePitch = beyond(outsidePitch, pitch, way);
+		reverse(nowNanos);
+	}
+
+	double msLeft(long nowNanos)
+	{
+		return (1 - timeFraction(nowNanos)) * lengthMs();
+	}
+
 	void reverse(long nowNanos)
 	{
 		double progress = progress(nowNanos);
@@ -43,7 +58,7 @@ final class Glide
 		{
 			double size = size(nowNanos);
 			double units = outsideUnits(nowNanos);
-			double pitch = pitchNow(nowNanos);
+			double pitch = exactPitch(nowNanos);
 			bend = null;
 			outsideSize = beyond(eyeSize, size, 1 - progress);
 			outsidePitch = beyond(eyePitch, pitch, 1 - progress);
@@ -64,7 +79,7 @@ final class Glide
 		next.lengthMs = msLeft;
 		next.units = new Curve(outsideUnits(nowNanos), camera.cameraUnits, 0);
 		next.size = new Curve(size(nowNanos), logSize(camera), (size(nowNanos) - size(before)) * msLeft);
-		next.pitch = new Curve(pitchNow(nowNanos), camera.pitch, (pitchNow(nowNanos) - pitchNow(before)) * msLeft);
+		next.pitch = new Curve(exactPitch(nowNanos), camera.pitch, (exactPitch(nowNanos) - exactPitch(before)) * msLeft);
 		bend = next;
 	}
 
@@ -89,13 +104,23 @@ final class Glide
 	/** Solved so that whatever is targetUnits away changes size on screen evenly, however the camera's distance changes. */
 	int zoom(long nowNanos)
 	{
-		double units = targetUnits + between(outsideUnits(nowNanos), eyeUnits, progress(nowNanos));
-		return (int) Math.round((size(nowNanos) + Math.log(units)) / LOG_SCALE_PER_ZOOM);
+		return (int) Math.round(exactZoom(nowNanos));
+	}
+
+	double exactZoom(long nowNanos)
+	{
+		return (size(nowNanos) + Math.log(targetUnits + cameraUnits(nowNanos))) / LOG_SCALE_PER_ZOOM;
+	}
+
+	/** How far the camera is from the player's own eyes. */
+	double cameraUnits(long nowNanos)
+	{
+		return between(outsideUnits(nowNanos), eyeUnits, progress(nowNanos));
 	}
 
 	int pitch(long nowNanos)
 	{
-		return (int) Math.round(pitchNow(nowNanos));
+		return (int) Math.round(exactPitch(nowNanos));
 	}
 
 	/** The rest of the way in tilts evenly from where the player steered to, whatever the way out had in mind. */
@@ -110,7 +135,7 @@ final class Glide
 		return bend != null ? bend.size.at(bend.timeFraction(nowNanos)) : between(outsideSize, eyeSize, progress(nowNanos));
 	}
 
-	private double pitchNow(long nowNanos)
+	double exactPitch(long nowNanos)
 	{
 		return bend != null ? bend.pitch.at(bend.timeFraction(nowNanos)) : between(outsidePitch, eyePitch, progress(nowNanos));
 	}
@@ -149,10 +174,10 @@ final class Glide
 		return from + (to - from) * progress;
 	}
 
-	/** The far end of a line that starts at the eyes and has passed through here after this share of the way. */
-	private static double beyond(double inTheEyes, double here, double share)
+	/** The far end of a line that starts at one end and has passed through here after this share of the way. */
+	private static double beyond(double start, double here, double share)
 	{
-		return share < NO_WAY_LEFT ? here : inTheEyes + (here - inTheEyes) / share;
+		return share < NO_WAY_LEFT ? here : start + (here - start) / share;
 	}
 
 	private static final class Bend
@@ -166,28 +191,6 @@ final class Glide
 		private double timeFraction(long nowNanos)
 		{
 			return fraction(nowNanos - startNanos, lengthMs);
-		}
-	}
-
-	/** Sets off at the speed it is given and stops gently. A cubic with a starting slope of 0 to 3 never passes its end. */
-	private static final class Curve
-	{
-		private static final double STEEPEST = 3;
-
-		private final double from;
-		private final double to;
-		private final double slope;
-
-		private Curve(double from, double to, double speed)
-		{
-			this.from = from;
-			this.to = to;
-			this.slope = from == to ? 0 : Math.max(0, Math.min(STEEPEST, speed / (to - from)));
-		}
-
-		private double at(double t)
-		{
-			return between(from, to, slope * t * (1 - t) * (1 - t) + t * t * (3 - 2 * t));
 		}
 	}
 }

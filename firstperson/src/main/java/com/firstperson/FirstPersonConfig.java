@@ -120,11 +120,36 @@ public interface FirstPersonConfig extends Config
 	}
 
 	@ConfigItem(
+		keyName = "dialogueCloseUp",
+		name = "Close-up in dialogues",
+		description = "Turns to whoever you talk to and moves in, until you are done",
+		section = eyeView,
+		position = 2
+	)
+	default boolean dialogueCloseUp()
+	{
+		return true;
+	}
+
+	@Range(min = -CloseUp.MOST_CLOSENESS, max = CloseUp.MOST_CLOSENESS)
+	@ConfigItem(
+		keyName = "dialogueCloseness",
+		name = "Dialogue closeness",
+		description = "Above 0 is closer, below is wider. Scrolling in a dialogue sets it too",
+		section = eyeView,
+		position = 3
+	)
+	default int dialogueCloseness()
+	{
+		return 0;
+	}
+
+	@ConfigItem(
 		keyName = "autoDropOnClick",
 		name = "Leave on click",
 		description = "Clicking the scene leaves eye view. The next click acts",
 		section = eyeView,
-		position = 2
+		position = 4
 	)
 	default boolean autoDropOnClick()
 	{

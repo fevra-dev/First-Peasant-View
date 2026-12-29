@@ -1,6 +1,7 @@
 package com.firstperson;
 
 import javax.inject.Inject;
+import javax.inject.Singleton;
 import net.runelite.api.Actor;
 import net.runelite.api.Client;
 import net.runelite.api.Player;
@@ -24,6 +25,7 @@ import net.runelite.api.coords.LocalPoint;
  * (player-held look) and FirstPersonPlugin's two one-shot activation
  * writes. Client thread only.
  */
+@Singleton
 class AutoCameraWriter
 {
 	static final int HIJACK_JAU14 = 60;
@@ -151,6 +153,19 @@ class AutoCameraWriter
 
 		driveFaceTurn(currentYaw, deltaSec);
 		drivePitchGoal(currentPitch, deltaSec);
+	}
+
+	/** ADR-0005. Only the direction counts as the player's hand here: the engine moves the tilt target by itself in eye view. */
+	boolean turnInEyeView(int wantedYaw, double seconds)
+	{
+		int yaw = client.getCameraYawTarget();
+		if (hijacked(yaw, lastWrittenYaw))
+		{
+			return false;
+		}
+		lastWrittenYaw = stepToward(yaw, wantedYaw, FACE_TURN_JAU14_PER_SECOND, seconds);
+		client.setCameraYawTarget(lastWrittenYaw);
+		return true;
 	}
 
 	/**
