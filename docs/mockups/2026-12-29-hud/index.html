@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>HUD directions</title>
+<style>
+@font-face { font-family: RS; src: url(runescape_bold.ttf); }
+* { box-sizing: border-box; }
+body { margin: 0; background: #161513; color: #d4ccbc; font: 15px/1.45 "Helvetica Neue", Helvetica, Arial, sans-serif; }
+main { max-width: 1400px; margin: 0 auto; padding: 24px; display: grid; grid-template-columns: minmax(0, 1fr) 264px; gap: 24px; }
+h1 { font-size: 20px; font-weight: 500; margin: 0 0 2px; } h2 { font-size: 15px; font-weight: 500; margin: 0 0 8px; }
+p { margin: 0; color: #a39b8b; } #stage { width: 100%; display: block; background: #000; }
+#caption { margin: 12px 0 0; min-height: 44px; }
+aside { display: flex; flex-direction: column; gap: 20px; }
+.list { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; } .list button { padding: 6px 8px; font-size: 14px; }
+.squint canvas { filter: blur(5px); } .grey canvas { filter: grayscale(1); } .squint.grey canvas { filter: blur(5px) grayscale(1); }
+button { font: inherit; color: inherit; background: none; border: 1px solid #45403a; padding: 7px 10px; cursor: pointer; text-align: left; }
+button:hover { border-color: #8d8576; } button[aria-pressed=true] { background: #d4ccbc; color: #161513; border-color: #d4ccbc; }
+:focus-visible { outline: 2px solid #e8a020; outline-offset: 2px; }
+label { display: grid; grid-template-columns: 74px 1fr; align-items: center; gap: 8px; min-height: 28px; } label.check { grid-template-columns: 18px 1fr; } input { accent-color: #d4ccbc; margin: 0; width: 100%; }
+.row { display: flex; gap: 6px; } .row button { flex: 1; text-align: center; }
+.wide { grid-column: 1 / -1; margin: 0 0 -12px; }
+.grid { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+figure { margin: 0; } figure button { padding: 0; border-color: transparent; width: 100%; } figure canvas { width: 100%; display: block; } figcaption { margin-top: 6px; }
+</style>
+<main>
+  <section>
+    <canvas id="stage" role="img" aria-label="The game with the chosen HUD"></canvas>
+    <div id="caption"><h1 id="name"></h1><p id="from"></p></div>
+  </section>
+  <aside>
+    <div><h2>New batch</h2><div class="list" id="list2"></div></div>
+    <div><h2>First batch</h2><div class="list" id="list"></div></div>
+    <div><h2>Try it</h2>
+      <label>Hitpoints<input type="range" id="hp" min="0" max="75"></label>
+      <label>Prayer<input type="range" id="pray" min="0" max="52"></label>
+      <label>Run<input type="range" id="run" min="0" max="100"></label>
+      <div class="row" style="margin-top:8px"><button id="hit">Take a hit</button><button id="heal">Full</button></div>
+    </div>
+    <div><h2>Scene</h2><div class="row"><button data-scene="inventory">Inventory</button><button data-scene="talking">Talking</button></div></div>
+    <div>
+      <label class="check"><input type="checkbox" id="rest">Fade when everything is full</label>
+      <label class="check"><input type="checkbox" id="zones">Show where you can click</label>
+      <label class="check"><input type="checkbox" id="squint">Squint test: does it still read?</label>
+      <label class="check"><input type="checkbox" id="grey">Without colour</label>
+    </div>
+  </aside>
+  <h2 class="wide">New batch</h2>
+  <section class="grid" id="new" aria-label="New batch"></section>
+  <h2 class="wide">First batch</h2>
+  <section class="grid" id="all" aria-label="First batch"></section>
+</main>
+<script src="looks.js"></script>
+<script src="looks2.js"></script>
+<script>
+const W = 1166, H = 871, CX = 583, CY = 436, $ = id => document.getElementById(id);
+const s = { hp: 58, was: 58, hpMax: 75, pray: 38, prayMax: 52, run: 71, runOn: true, prayOn: false, hitAt: -1e9, before: 58, tilt: 0, speed: 0, age: 99, t: 0 };
+const scenes = { inventory: { img: new Image(), chat: 0 }, talking: { img: new Image(), chat: 164 } };
+let look = looks[8], scene = 'inventory', zones = {}, over = null;
+const still = matchMedia('(prefers-reduced-motion: reduce)');
+const stage = $('stage'), ratio = Math.min(2, devicePixelRatio || 1); stage.width = W * ratio; stage.height = H * ratio;
+const anchor = () => ({ x: CX, y: H - (scenes[scene].chat ? scenes[scene].chat + 8 : 34), eye: { x: CX, y: CY }, side: { x: 40, y: 230 }, view: { w: W, h: H } });
+const isFull = () => s.hp >= s.hpMax && s.pray >= s.prayMax && s.run >= 100;
+function paint() {
+  const t = (performance.now() - s.hitAt) / 1000; s.was = t < .5 || (still.matches && t < 1.2) ? s.before : Math.max(s.hp, s.before - (s.before - s.hp) * Math.min(1, (t - .5) / .4));
+  const g = stage.getContext('2d'); g.setTransform(ratio, 0, 0, ratio, 0, 0); g.globalAlpha = 1; g.drawImage(scenes[scene].img, 0, 0, W, H);
+  Object.assign(s, { age: t, t: performance.now() / 1000 }); s.speed = (s.speed - s.tilt * .09) * .93; s.tilt = Math.max(-.6, Math.min(.6, s.tilt + s.speed));
+  g.globalAlpha = $('rest').checked && isFull() && t > 2 ? .3 : 1; zones = look.draw(g, s, anchor()); g.globalAlpha = 1;
+  for (const [k, z] of Object.entries(zones)) if ($('zones').checked || over === k) { g.lineWidth = 1; g.strokeStyle = 'rgba(232,160,32,.95)'; g.strokeRect(z[0] - 28.5, z[1] - 17, 57, 34); }
+  const busy = t < 1.4 || (look.alive && !still.matches);
+  if (busy && !queued) { queued = true; requestAnimationFrame(() => { queued = false; paint(); }); }
+  if (t > 1.4 && dirty) { dirty = false; paintMinis(); }
+}
+let queued = false, dirty = true;
+const change = () => { dirty = true; paint(); };
+function paintMinis() {
+  looks.forEach((l, i) => {
+    const q = minis[i].getContext('2d'), img = scenes.inventory.img; q.setTransform(ratio, 0, 0, ratio, 0, 0); q.globalAlpha = 1;
+    const sample = { ...s, tilt: 0, age: 99, was: s.hp };
+    if (l.view) { q.drawImage(img, 0, 0, 2333, 1743, -36, 0, 440, 330); l.draw(q, { ...sample, hp: 20, was: 20 }, { x: 183, y: 326, view: { w: 366, h: 330 } }); }
+    else if (l.side) { q.drawImage(img, 0, 440, 732, 660, 0, 0, 366, 330); l.draw(q, sample, { side: { x: 110, y: 70 } }); }
+    else { q.drawImage(img, 800, l.around ? 520 : 1120, 732, 660, 0, 0, 366, 330); l.draw(q, sample, l.around ? { x: 183, y: 0, eye: { x: 183, y: 158 } } : { x: 183, y: 205, eye: { x: 0, y: 0 } }); }
+  });
+}
+const minis = [];
+looks.forEach((l, i) => {
+  const b = document.createElement('button'); b.textContent = `${i + 1}  ${l.name}`; b.onclick = () => pick(l); $(i < 8 ? 'list' : 'list2').append(b); l.button = b;
+  const f = document.createElement('figure'), fb = document.createElement('button'), c = document.createElement('canvas'), cap = document.createElement('figcaption');
+  c.width = 366 * ratio; c.height = 330 * ratio; fb.setAttribute('aria-label', l.name); fb.onclick = () => { pick(l); scrollTo({ top: 0, behavior: still.matches ? 'auto' : 'smooth' }); }; cap.textContent = `${i + 1}  ${l.name}${l.view ? ', at 20 hitpoints' : ''}`; fb.append(c); f.append(fb, cap); $(i < 8 ? 'all' : 'new').append(f); minis.push(c);
+});
+function pick(l) { look = l; looks.forEach(o => o.button.setAttribute('aria-pressed', o === l)); $('name').textContent = l.name; $('from').textContent = l.from; paint(); }
+function sync() { for (const k of ['hp', 'pray', 'run']) $(k).value = s[k]; }
+for (const k of ['hp', 'pray', 'run']) $(k).oninput = e => { s[k] = +e.target.value; if (k === 'hp') s.before = s.hp; change(); };
+$('hit').onclick = () => { s.before = s.hp; s.hp = Math.max(0, s.hp - 14); s.hitAt = performance.now(); sync(); change(); };
+$('heal').onclick = () => { Object.assign(s, { hp: s.hpMax, before: s.hpMax, pray: s.prayMax, run: 100 }); sync(); change(); };
+$('rest').onchange = $('zones').onchange = paint;
+for (const k of ['squint', 'grey']) $(k).onchange = e => document.body.classList.toggle(k, e.target.checked);
+document.querySelectorAll('[data-scene]').forEach(b => b.onclick = () => { scene = b.dataset.scene; document.querySelectorAll('[data-scene]').forEach(o => o.setAttribute('aria-pressed', o === b)); paint(); });
+const at = e => { const r = stage.getBoundingClientRect(), x = (e.clientX - r.left) * W / r.width, y = (e.clientY - r.top) * H / r.height; return Object.keys(zones).find(k => Math.abs(x - zones[k][0]) < 28.5 && Math.abs(y - zones[k][1]) < 17) || null; };
+stage.onmousemove = e => { s.speed += Math.max(-.05, Math.min(.05, e.movementX * .0016)); const k = at(e); if (k !== over) { over = k; stage.style.cursor = k ? 'pointer' : ''; paint(); } };
+stage.onclick = e => { const k = at(e); if (k) { s[k + 'On'] = !s[k + 'On']; change(); } };
+addEventListener('keydown', e => { const by = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!by || e.metaKey || e.altKey || e.target.type === 'range') return; pick(looks[(looks.indexOf(look) + by + looks.length) % looks.length]); });
+Promise.all([document.fonts.load('16px RS').catch(() => {}), ...Object.entries(scenes).map(([k, v]) => new Promise(r => { v.img.onload = r; v.img.src = k + '.jpg'; }))]).then(() => { sync(); document.querySelector('[data-scene=inventory]').setAttribute('aria-pressed', true); pick(look); document.body.dataset.ready = 1; });
+</script>
+</html>
