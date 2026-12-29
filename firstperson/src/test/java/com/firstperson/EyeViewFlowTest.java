@@ -1563,24 +1563,6 @@ public class EyeViewFlowTest
 	}
 
 	@Test
-	public void orbitGuardWaitsForTheReach() throws Exception
-	{
-		rig = in(EYE);
-		rig.set("firstperson", "orbitGuard", true);
-		rig.eyeKeyDown();
-		rig.passMs(OUT_MS);
-		int reachZoom = rig.game.zoom;
-		rig.playMs(3000);
-		assertEquals("held", reachZoom, rig.game.zoom);
-		rig.eyeKeyUp();
-		rig.passMs(IN_MS);
-		rig.pressEyeKey();
-		assertEquals("your own zoom", 1034, rig.game.zoom);
-		rig.playMs(3000);
-		assertTrue("then pulling in, " + rig.game.zoom, rig.game.zoom > 1034);
-	}
-
-	@Test
 	public void changingTheNormalCamerasZoomWaitsForTheReach() throws Exception
 	{
 		rig = reaching();

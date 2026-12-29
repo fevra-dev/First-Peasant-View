@@ -377,7 +377,7 @@ public interface FirstPersonConfig extends Config
 	)
 	default DamageLook damageLook()
 	{
-		return DamageLook.NUMBER;
+		return DamageLook.RING;
 	}
 
 	@ConfigItem(
@@ -401,23 +401,11 @@ public interface FirstPersonConfig extends Config
 	String advanced = "advanced";
 
 	@ConfigItem(
-		keyName = "orbitGuard",
-		name = "Zoom in past walls",
-		description = "Trees and fences count as walls too, so the zoom moves often",
-		section = advanced,
-		position = 0
-	)
-	default boolean orbitGuard()
-	{
-		return false;
-	}
-
-	@ConfigItem(
 		keyName = "showCameraDistanceDebug",
 		name = "Camera readout",
 		description = "Measurements, for reporting a problem",
 		section = advanced,
-		position = 1
+		position = 0
 	)
 	default boolean showCameraDistanceDebug()
 	{

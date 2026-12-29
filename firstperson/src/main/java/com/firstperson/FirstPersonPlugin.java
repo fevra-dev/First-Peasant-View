@@ -38,8 +38,7 @@ import net.runelite.client.util.HotkeyListener;
 /**
  * Scope (Phase 1b revision — see docs/superpowers/specs/ and ADR-0002):
  * - TWO camera states now. ORBIT (mode 0) keeps interaction working —
- *   the whole Phase 1 behavior, plus the OrbitGuard collision/indoor
- *   correction. EYE (mode 1) is true eye-level placement via
+ *   the whole Phase 1 behavior. EYE (mode 1) is true eye-level placement via
  *   EyeCameraDriver's focal-point cancellation; the engine treats it
  *   as a spectator camera (no NPC/object clicks — the documented
  *   Zoinkwiz limitation). Cutscenes, competing writers, errors, logout
@@ -197,6 +196,7 @@ public class FirstPersonPlugin extends Plugin
 	private static final int UNRELAXED_HIGHEST_LOOK = 1024;
 	static final int EYE_ZOOM_MIN = 128;
 	static final int EYE_ZOOM_MAX = 896;
+	private static final int NORMAL_ZOOM_MAX = 1207;
 	static final double NEAREST_TARGET_UNITS = 100;
 	private static final double USUAL_TARGET_UNITS = 200;
 	private static final double USUAL_TARGET_HEIGHT = 240;
@@ -253,7 +253,7 @@ public class FirstPersonPlugin extends Plugin
 	private AutoCameraWriter autoWriter;
 
 	@Inject
-	private OrbitGuard orbitGuard;
+	private RoofCheck roofCheck;
 
 	@Inject
 	private MouseManager mouseManager;
@@ -344,7 +344,7 @@ public class FirstPersonPlugin extends Plugin
 
 	// Indoor overhead view (seventh-session request): under a roof, ease
 	// pitch up to an overhead room view. Roof flag is a stable binary
-	// signal (unlike the guard's LoS test), debounced on both edges so
+	// signal debounced on both edges so
 	// doorways don't flicker it. Armed only on the edge — if the player
 	// takes the camera back (writer hijack clears the goal), it stays
 	// theirs until they leave and re-enter.
@@ -718,7 +718,7 @@ public class FirstPersonPlugin extends Plugin
 			eyeDriver.beginGlideOut();
 			begin(new Glide(outside, eye, targetUnits(), !config.glide(), true, now));
 		}
-		closeUp.stop();
+		closeUp.leave();
 		reach = Reach.HELD;
 		reachStartNanos = now;
 	}
@@ -873,13 +873,6 @@ public class FirstPersonPlugin extends Plugin
 		}
 		try
 		{
-			if (config.orbitGuard())
-			{
-				// Pitch escalation permanently false here: indoor pitch
-				// is owned by the overhead driver below, on the stable
-				// roof flag, not the guard's oscillation-prone LoS test.
-				orbitGuard.frame(this, autoWriter, false);
-			}
 			driveIndoorOverhead();
 			driveCombatZoom(nowMs);
 		}
@@ -930,7 +923,7 @@ public class FirstPersonPlugin extends Plugin
 			return;
 		}
 
-		boolean under = orbitGuard.isPlayerUnderRoof();
+		boolean under = roofCheck.isPlayerUnderRoof();
 		if (under)
 		{
 			underRoofStreak++;
@@ -970,7 +963,7 @@ public class FirstPersonPlugin extends Plugin
 			// computed value is [FPV]-logged for live calibration.
 			v = base - (int) Math.round((targetLogicalHeight - 200) * 0.8);
 		}
-		return Math.max(512, Math.min(v, OrbitGuard.ZOOM_MAX));
+		return Math.max(512, Math.min(v, NORMAL_ZOOM_MAX));
 	}
 
 	private void driveCombatZoom(long nowMs)
@@ -1105,7 +1098,6 @@ public class FirstPersonPlugin extends Plugin
 		eyeDriver.reset();
 		focalPointFought = false;
 		autoWriter.reset();
-		orbitGuard.reset(this, autoWriter);
 		combatDropArmed = false;
 		combatZoomCurrent = -1;
 		indoorEngaged = false;
@@ -1262,28 +1254,9 @@ public class FirstPersonPlugin extends Plugin
 		pendingClickDrop = true;
 	}
 
-	// === Accessors used by OrbitGuard ===
-	/** Configured closeness plus the guard's current pull-in boost. */
-	int getEffectiveCloseness()
-	{
-		return config.zoomCloseness() + orbitGuard.getZoomBoost();
-	}
-
-	/** Re-run the live zoom at closeness+boost. Client thread only. */
-	void applyGuardZoom(int boost)
-	{
-		applyLiveZoom(config.zoomCloseness() + boost);
-	}
-
-	/**
-	 * Absolute live-zoom write, shared by the guard's pull-in and the
-	 * combat-closeness easing (guard is off by default; if both run,
-	 * last writer per frame wins and both ease, so no visible fight).
-	 * Client thread only.
-	 */
 	private void applyLiveZoom(int zoom)
 	{
-		writeZoom(Math.max(EYE_ZOOM_MIN, Math.min(zoom, OrbitGuard.ZOOM_MAX)));
+		writeZoom(Math.max(EYE_ZOOM_MIN, Math.min(zoom, NORMAL_ZOOM_MAX)));
 	}
 
 	private void writeZoom(int zoom)
@@ -1304,9 +1277,9 @@ public class FirstPersonPlugin extends Plugin
 		return stateMachine;
 	}
 
-	OrbitGuard getOrbitGuard()
+	boolean isPlayerUnderRoof()
 	{
-		return orbitGuard;
+		return roofCheck.isPlayerUnderRoof();
 	}
 
 	/**

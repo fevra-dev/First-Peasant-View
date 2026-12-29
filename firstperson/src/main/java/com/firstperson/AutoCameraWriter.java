@@ -10,8 +10,8 @@ import net.runelite.api.coords.LocalPoint;
 /**
  * The single automated camera-target writer (ADR-0002 rule 3;
  * semgrep-enforced). Everything that turns the camera WITHOUT the
- * player's hands on it — the face-opponent turn (yaw) and the
- * OrbitGuard's corrections (pitch) — submits here; this class applies
+ * player's hands on it — the face-opponent turn and the close-up's
+ * (yaw), and the indoor overhead view (pitch) — submits here; this class applies
  * the rate limits, performs the writes, and keeps ONE ledger of what
  * it last wrote, so no automated write can ever be misread as player
  * input by another automated client (grill finding #2: two
@@ -37,7 +37,7 @@ class AutoCameraWriter
 	// opponent doesn't micro-twitch the camera; once stepping, it
 	// converges back down to the done-threshold.
 	static final int FACE_TURN_RESUME_JAU14 = 400;
-	static final double GUARD_PITCH_JAU14_PER_SECOND = 800.0; // ~17.6 deg/sec, gentle
+	static final double GOAL_PITCH_JAU14_PER_SECOND = 800.0; // ~17.6 deg/sec, gentle
 
 	private final Client client;
 
@@ -50,8 +50,8 @@ class AutoCameraWriter
 	private boolean faceHolding; // aligned and waiting for real drift
 	private long lastFrameNanos;
 
-	// Guard client state: the pitch the guard currently wants, or -1.
-	private int guardPitchGoal = -1;
+	// The pitch currently wanted, or -1.
+	private int pitchGoal = -1;
 
 	@Inject
 	AutoCameraWriter(Client client)
@@ -92,19 +92,17 @@ class AutoCameraWriter
 	}
 
 	/**
-	 * The single automated pitch-goal channel, shared by the OrbitGuard
-	 * (opt-in) and the indoor-overhead driver — they are never armed at
-	 * once by design, and both submit here rather than writing targets
-	 * (ADR-0002 rule 3).
+	 * The single automated pitch-goal channel, used by the
+	 * indoor-overhead driver (ADR-0002 rule 3).
 	 */
 	void setPitchGoal(int pitchJau14)
 	{
-		guardPitchGoal = pitchJau14;
+		pitchGoal = pitchJau14;
 	}
 
 	void clearPitchGoal()
 	{
-		guardPitchGoal = -1;
+		pitchGoal = -1;
 	}
 
 	boolean isFaceTurnActive()
@@ -116,7 +114,7 @@ class AutoCameraWriter
 	void reset()
 	{
 		faceTarget = null;
-		guardPitchGoal = -1;
+		pitchGoal = -1;
 		lastWrittenYaw = -1;
 		lastWrittenPitch = -1;
 		lastFrameNanos = 0;
@@ -229,11 +227,11 @@ class AutoCameraWriter
 
 	private void drivePitchGoal(int currentPitch, double deltaSec)
 	{
-		if (guardPitchGoal < 0 || currentPitch == guardPitchGoal)
+		if (pitchGoal < 0 || currentPitch == pitchGoal)
 		{
 			return;
 		}
-		int newPitch = stepToward(currentPitch, guardPitchGoal, GUARD_PITCH_JAU14_PER_SECOND, deltaSec);
+		int newPitch = stepToward(currentPitch, pitchGoal, GOAL_PITCH_JAU14_PER_SECOND, deltaSec);
 		client.setCameraPitchTarget(newPitch);
 		lastWrittenPitch = newPitch;
 	}

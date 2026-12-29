@@ -24,6 +24,7 @@ class CloseUp
 	private final Conversation conversation;
 
 	private NPC shown;
+	private NPC leftDuringTheTalk;
 	private boolean on;
 	private boolean interrupted;
 	private boolean turning;
@@ -58,6 +59,10 @@ class CloseUp
 	void gone(NPC npc)
 	{
 		conversation.gone(npc);
+		if (npc == leftDuringTheTalk)
+		{
+			leftDuringTheTalk = null;
+		}
 		if (npc == shown)
 		{
 			interrupted = true;
@@ -67,11 +72,19 @@ class CloseUp
 	void hit()
 	{
 		interrupted = true;
+		if (leftDuringTheTalk != null)
+		{
+			shown = leftDuringTheTalk;
+			leftDuringTheTalk = null;
+		}
 	}
 
 	void attackedBy(NPC npc)
 	{
-		interrupted |= npc != shown;
+		if (npc != shown && npc != leftDuringTheTalk)
+		{
+			hit();
+		}
 	}
 
 	/** Every frame, in any view. */
@@ -81,7 +94,15 @@ class CloseUp
 		if (conversation.isOver() && !on)
 		{
 			shown = null;
+			leftDuringTheTalk = null;
 		}
+	}
+
+	/** Whoever speaks, or whoever was speaking when you left with the eye view key, for as long as that conversation lasts. */
+	private NPC partner()
+	{
+		NPC speaker = conversation.speaker();
+		return speaker != null ? speaker : leftDuringTheTalk;
 	}
 
 	/** Whether the zoom and tilt are not the player's own: close, or on the way back. */
@@ -144,7 +165,7 @@ class CloseUp
 	/** Whether the close-up should begin now. Steering, cutscenes and glides out are the caller's to know. */
 	boolean isWanted()
 	{
-		NPC speaker = conversation.speaker();
+		NPC speaker = partner();
 		return config.dialogueCloseUp() && speaker != null && speaker != shown && unitsTo(speaker) <= FARTHEST_UNITS && !isFought(speaker);
 	}
 
@@ -159,7 +180,8 @@ class CloseUp
 		{
 			closeness = config.dialogueCloseness();
 		}
-		shown = conversation.speaker();
+		shown = partner();
+		leftDuringTheTalk = null;
 		units = unitsTo(shown);
 		on = true;
 		interrupted = false;
@@ -208,6 +230,18 @@ class CloseUp
 	private static double cameraUnits(Glide glide, long now)
 	{
 		return glide == null ? EyeCameraDriver.LEAN_BACK_UNITS : glide.cameraUnits(now);
+	}
+
+	/** Left with the eye view key: coming back in the same conversation brings it back. */
+	void leave()
+	{
+		NPC partner = on && !interrupted ? shown : null;
+		stop();
+		if (partner != null)
+		{
+			leftDuringTheTalk = partner;
+			shown = null;
+		}
 	}
 
 	/** Dropped, wherever it was. This conversation gets no other. */

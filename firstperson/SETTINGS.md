@@ -26,7 +26,7 @@ the game. Avoid Alt, which RuneLite uses to move overlays.
 |---|---|
 | **Zoom** | Higher is closer, lower shows more. Scrolling in eye view changes it too, and it is remembered. |
 | **Glide between views** | The camera travels to your eyes in 0.65 s and back out in 0.4 s. Off: it jumps. Clicks wait until the camera is out, so off is the fastest way to attack. |
-| **Close-up in dialogues** | In a dialogue with someone you clicked, the view turns to them and moves in on their head and shoulders, or on all of someone small. If they walk, it follows, up to 5 tiles. It goes back when the dialogue is over, still facing them. Looking around stops it from turning, and the eye view key or a hit ends the close-up. |
+| **Close-up in dialogues** | In a dialogue with someone you clicked, the view turns to them and moves in on their head and shoulders, or on all of someone small. If they walk, it follows, up to 5 tiles. It goes back when the dialogue is over, still facing them. Looking around stops it from turning, and a hit ends the close-up. Lean out and come back while they are still talking, and it comes back too. |
 | **Dialogue closeness** | 0 suits most people. Above 0 is closer, below is wider. Scrolling during a close-up sets it, and leaves *Zoom* alone. |
 | **Leave on click** | Clicking the scene goes to the normal view. That click is used up, the next one acts. The minimap is not affected. With this off, a click on the ground walks there. |
 
@@ -75,7 +75,6 @@ You cannot enter eye view during a cutscene, only leave it. The minimap does not
 
 | Setting | What it does |
 |---|---|
-| **Zoom in past walls** | When something is between the camera and you, the normal view slowly zooms in. Trees and fences count too, so the zoom moves often. |
 | **Camera readout** | Measurements of the camera, for reporting a problem. |
 
 ## Good to know
@@ -105,7 +104,7 @@ You cannot enter eye view during a cutscene, only leave it. The minimap does not
 
 ## Changed on 2026-12-28
 
-37 settings became 26, and the close-up in dialogues then added 2. Saved values carry over, except for the three marked *new*, which start at their default. The defaults are now the values the
+37 settings became 26, the close-up in dialogues then added 2, and one more was removed on 2026-12-29: 27 in all. Saved values carry over, except for the three marked *new*, which start at their default. The defaults are now the values the
 operator plays with; a value you have already saved stays as it is.
 
 | Was | Now |
@@ -122,7 +121,8 @@ operator plays with; a value you have already saved stays as it is.
 | Hide own model | *On screen*: Hide your character |
 | Compass strip, Nearby on compass | Gone: use the **Wayfarer Compass** plugin. Code: `docs/archive/2026-12-28-hud` |
 | Vitals card, Aim tile | Gone. Code: `docs/archive/2026-12-28-hud` |
-| Orbit camera collision, Show camera distance debug | *Advanced*: Zoom in past walls, Camera readout |
+| Show camera distance debug | *Advanced*: Camera readout |
+| Orbit camera collision | Gone: trees and fences counted as walls, so the zoom kept moving |
 | Look deadzone, Look radius | Fixed at 16 and 240 pixels (the second was 220) |
 | Invert look yaw | Gone: always left for left |
 | Guard clicks after view switch | Always on |

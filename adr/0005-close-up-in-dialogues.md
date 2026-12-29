@@ -179,6 +179,13 @@ which ends the close-up (rule 6), and eye view's own zoom was later saved as 663
 ADR set out to remove. If it happens again although the camera now follows, look at rule 6 next: coming back to the eyes in the same conversation could
 bring the close-up back.
 
+## Addendum, 2026-12-29: coming back brings it back
+
+Asked whether the close-up should return when you leave with the eye view key and come back during the same conversation, the operator said yes `[operator]`.
+**This changes rule 6 ("and ends it for this conversation").** The key still works at any moment and leaves from the close-up. Coming back to the eyes while
+that conversation lasts starts it again, also during your own line or a menu. After a hit or an attack it does not come back, and neither does it once the
+conversation is over or the NPC is gone.
+
 ## Output Schema Impact
 
 **Schema Change Type:** none

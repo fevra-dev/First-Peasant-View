@@ -112,12 +112,10 @@ class FirstPersonDebugOverlay extends Overlay
 			plugin.getOverrideStreak(), plugin.getOverrideGraceFrames(),
 			plugin.isCameraOverridden() ? "YES" : "no");
 		// Phase 1b: the characterization session's primary instrument —
-		// state, actual engine mode, guard ladder, engine-reset count.
-		String line4 = String.format("state %s  mode %d  guard p%d v%d boost %d  roof %s  resets %d",
+		// state, actual engine mode, engine-reset count.
+		String line4 = String.format("state %s  mode %d  roof %s  resets %d",
 			plugin.getCameraState(), client.getCameraMode(),
-			plugin.getOrbitGuard().getPhase(), plugin.getOrbitGuard().getLastVerdict(),
-			plugin.getOrbitGuard().getZoomBoost(),
-			plugin.getOrbitGuard().isPlayerUnderRoof() ? "Y" : "n",
+			plugin.isPlayerUnderRoof() ? "Y" : "n",
 			plugin.getStateMachine().getRecentResetCount());
 
 		int height = PAD + 4 * LINE_HEIGHT + PAD / 2;

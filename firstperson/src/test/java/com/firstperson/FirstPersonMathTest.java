@@ -398,90 +398,6 @@ public class FirstPersonMathTest
 			"writer: own write never reads as player input", "");
 	}
 
-	// === Mirrors OrbitGuard (Phase 1b) ===
-	// Hysteresis ladder phases: 0=CLEAR 1=PULLING(zoom in) 2=PITCHING
-	// (ease pitch up) 3=EASING(back out). Verdict per frame: CLEAR,
-	// OBSTRUCTED, or NO_VERDICT (validity guards failed — hold
-	// everything, never act blind). Streaks maintained by the caller:
-	// reset on the opposite verdict, frozen on NO_VERDICT.
-	static final int G_CLEAR = 0, G_PULLING = 1, G_PITCHING = 2, G_EASING = 3;
-	static final int V_CLEAR = 0, V_OBSTRUCTED = 1, V_NO_VERDICT = 2;
-	// Retamed after the sixth in-client session (guard cycled on a
-	// several-second period and fought the player): 8/30 -> 30/90, and
-	// PITCHING is now gated behind pitchAllowed (config, off by default).
-	static final int GUARD_CONFIRM_FRAMES = 30;
-	static final int GUARD_RELEASE_FRAMES = 90;
-
-	static int nextGuardPhase(int phase, int verdict, int obstructedStreak,
-		int clearStreak, boolean zoomAtMax, boolean easedOut, boolean pitchAllowed)
-	{
-		if (verdict == V_NO_VERDICT) return phase;
-		switch (phase)
-		{
-			case G_CLEAR:
-				return (verdict == V_OBSTRUCTED && obstructedStreak >= GUARD_CONFIRM_FRAMES)
-					? G_PULLING : G_CLEAR;
-			case G_PULLING:
-				if (verdict == V_CLEAR && clearStreak >= GUARD_RELEASE_FRAMES) return G_EASING;
-				if (verdict == V_OBSTRUCTED && zoomAtMax && pitchAllowed
-					&& obstructedStreak >= GUARD_CONFIRM_FRAMES)
-					return G_PITCHING;
-				return G_PULLING;
-			case G_PITCHING:
-				return (verdict == V_CLEAR && clearStreak >= GUARD_RELEASE_FRAMES)
-					? G_EASING : G_PITCHING;
-			case G_EASING:
-				if (verdict == V_OBSTRUCTED && obstructedStreak >= GUARD_CONFIRM_FRAMES)
-					return G_PULLING;
-				return easedOut ? G_CLEAR : G_EASING;
-			default:
-				return G_CLEAR;
-		}
-	}
-
-	static void testOrbitGuardLadder()
-	{
-		// CLEAR holds until the obstructed streak confirms.
-		ok(nextGuardPhase(G_CLEAR, V_OBSTRUCTED, GUARD_CONFIRM_FRAMES - 1, 0, false, false, true) == G_CLEAR,
-			"guard: below confirm stays CLEAR", "");
-		ok(nextGuardPhase(G_CLEAR, V_OBSTRUCTED, GUARD_CONFIRM_FRAMES, 0, false, false, true) == G_PULLING,
-			"guard: confirm streak enters PULLING", "");
-		// PULLING escalates only at max zoom, re-confirmed, AND allowed.
-		ok(nextGuardPhase(G_PULLING, V_OBSTRUCTED, GUARD_CONFIRM_FRAMES, 0, false, false, true) == G_PULLING,
-			"guard: PULLING holds while zoom has headroom", "");
-		ok(nextGuardPhase(G_PULLING, V_OBSTRUCTED, GUARD_CONFIRM_FRAMES, 0, true, false, true) == G_PITCHING,
-			"guard: PULLING escalates to PITCHING at max zoom (assist on)", "");
-		ok(nextGuardPhase(G_PULLING, V_OBSTRUCTED, GUARD_CONFIRM_FRAMES, 0, true, false, false) == G_PULLING,
-			"guard: pitch assist OFF never escalates past PULLING", "");
-		ok(nextGuardPhase(G_PULLING, V_CLEAR, 0, GUARD_RELEASE_FRAMES, false, false, true) == G_EASING,
-			"guard: PULLING releases to EASING when clear", "");
-		// PITCHING releases only on a sustained clear.
-		ok(nextGuardPhase(G_PITCHING, V_OBSTRUCTED, 99, 0, true, false, true) == G_PITCHING,
-			"guard: PITCHING holds while obstructed", "");
-		ok(nextGuardPhase(G_PITCHING, V_CLEAR, 0, GUARD_RELEASE_FRAMES, true, false, true) == G_EASING,
-			"guard: PITCHING releases to EASING", "");
-		// EASING completes, or re-enters PULLING on re-obstruction.
-		ok(nextGuardPhase(G_EASING, V_CLEAR, 0, 99, false, true, true) == G_CLEAR,
-			"guard: EASING completes to CLEAR", "");
-		ok(nextGuardPhase(G_EASING, V_CLEAR, 0, 99, false, false, true) == G_EASING,
-			"guard: EASING holds until eased out", "");
-		ok(nextGuardPhase(G_EASING, V_OBSTRUCTED, GUARD_CONFIRM_FRAMES, 0, false, false, true) == G_PULLING,
-			"guard: EASING re-enters PULLING on re-obstruction", "");
-		// NO_VERDICT freezes every phase (grill finding #7).
-		for (int p = G_CLEAR; p <= G_EASING; p++)
-		{
-			ok(nextGuardPhase(p, V_NO_VERDICT, 99, 99, true, true, true) == p,
-				"guard: NO_VERDICT freezes phase " + p, "moved");
-		}
-		// Oscillation resistance: one clear frame inside PULLING does not release.
-		ok(nextGuardPhase(G_PULLING, V_CLEAR, 0, 1, false, false, true) == G_PULLING,
-			"guard: single clear frame does not release", "");
-		// Retamed windows are actually slower (regression lock on the
-		// sixth-session fix: 8/30 cycled visibly).
-		ok(GUARD_CONFIRM_FRAMES >= 30 && GUARD_RELEASE_FRAMES >= 90,
-			"guard: windows keep the sixth-session taming", "windows shrank");
-	}
-
 	// === Mirrors FirstPersonPlugin.combatClosenessFor (Phase 1c) ===
 	// Taller opponent => farther camera. 200 = humanoid reference (same
 	// constant as the eye driver's height); 0.8 zoom-units per
@@ -560,7 +476,6 @@ public class FirstPersonMathTest
 		testEyeFocalPoint();
 		testCameraStateMachine();
 		testAutoCameraWriter();
-		testOrbitGuardLadder();
 		testCombatCloseness();
 		testArrowKeyMapping();
 		summary();

@@ -7,6 +7,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertTrue;
 
+import java.awt.event.KeyEvent;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
@@ -50,6 +51,7 @@ public class DialogueCloseUpTest
 		rig = new PluginRig();
 		rig.game.yawTarget = NORTH;
 		rig.game.pitchFloor = 1;
+		rig.bindEyeKey(KeyEvent.VK_BACK_QUOTE, '`');
 		rig.startPlugin();
 		rig.pressEyeKey();
 		assertEquals(EYE, rig.plugin.getCameraState());
@@ -727,23 +729,87 @@ public class DialogueCloseUpTest
 	}
 
 	@Test
-	public void theKeyLeavesFromTheCloseUpAndEndsIt()
+	public void theKeyLeavesFromTheCloseUpAndComingBackBringsItBack() throws Exception
+	{
+		Runnable theirLine = () -> speaks(man);
+		Runnable yourLine = () -> says(InterfaceID.ChatRight.UNIVERSE, FakeClient.visibleWidget());
+		Runnable aMenu = () -> says(InterfaceID.Chatmenu.OPTIONS, FakeClient.visibleWidget());
+		for (Runnable showing : List.of(theirLine, yourLine, aMenu))
+		{
+			inEyeView();
+			closeUpOnTheMan();
+			int[] framed = {rig.game.zoom, rig.game.pitchTarget, rig.game.yawTarget};
+			showing.run();
+			rig.eyeKeyDown();
+			assertEquals("no jump", framed[0], rig.game.zoom, 5);
+			rig.playMs(800);
+			assertEquals(ORBIT, rig.plugin.getCameraState());
+			rig.game.yawTarget = 2000;
+			rig.eyeKeyUp();
+			rig.playMs(2000);
+			assertEquals(EYE, rig.plugin.getCameraState());
+			assertStays("as before", framed, () -> { }, 100);
+		}
+	}
+
+	@Test
+	public void comingBackAfterTheConversationIsYourOwnView()
 	{
 		closeUpOnTheMan();
-		int zoom = rig.game.zoom;
 		rig.eyeKeyDown();
-		assertEquals("no jump", zoom, rig.game.zoom, 5);
 		rig.playMs(800);
-		assertEquals(ORBIT, rig.plugin.getCameraState());
-		rig.eyeKeyUp();
-		rig.playMs(3000);
-		assertEquals(EYE, rig.plugin.getCameraState());
-		assertOwnView("not again in this conversation");
 		silence();
 		rig.playMs(1300);
-		speaks(man);
+		says(InterfaceID.ChatRight.UNIVERSE, FakeClient.visibleWidget());
+		rig.eyeKeyUp();
 		rig.playMs(1000);
-		assertTrue("the next one", isCloseUp());
+		assertOwnView("this is another conversation");
+	}
+
+	@Test
+	public void comingBackAfterAHitIsYourOwnView()
+	{
+		closeUpOnTheMan();
+		hit();
+		rig.playMs(1000);
+		rig.eyeKeyDown();
+		rig.playMs(800);
+		rig.eyeKeyUp();
+		rig.playMs(2000);
+		assertOwnView("the hit ended it");
+	}
+
+	@Test
+	public void aHitWhileYouAreOutCountsToo()
+	{
+		closeUpOnTheMan();
+		rig.eyeKeyDown();
+		rig.playMs(800);
+		hit();
+		rig.eyeKeyUp();
+		rig.playMs(2000);
+		assertOwnView("hit while out");
+	}
+
+	@Test
+	public void comingBackToSomeoneWhoLeftIsYourOwnView()
+	{
+		closeUpOnTheMan();
+		says(InterfaceID.ChatRight.UNIVERSE, FakeClient.visibleWidget());
+		rig.eyeKeyDown();
+		rig.playMs(800);
+		rig.eventBus.post(new NpcDespawned(man.npc));
+		rig.eyeKeyUp();
+		rig.playMs(2000);
+		assertOwnView("gone");
+	}
+
+	private void hit()
+	{
+		HitsplatApplied hit = new HitsplatApplied();
+		hit.setActor(rig.game.player);
+		hit.setHitsplat(FakeClient.proxy(Hitsplat.class, (name, args) -> null));
+		rig.eventBus.post(hit);
 	}
 
 	@Test
@@ -765,10 +831,23 @@ public class DialogueCloseUpTest
 	}
 
 	@Test
-	public void changingYourMindOnTheWayOutBringsYouToYourOwnView()
+	public void changingYourMindOnTheWayOutBringsYouBackSmoothly() throws Exception
+	{
+		int closeUp = zoomAfterChangingYourMind(() -> { });
+		assertTrue("the close-up, " + closeUp, closeUp > 400);
+		inEyeView();
+		assertEquals("your own view, once they are done", OWN_ZOOM, zoomAfterChangingYourMind(() ->
+		{
+			silence();
+			rig.eventBus.post(new NpcDespawned(man.npc));
+		}));
+	}
+
+	private int zoomAfterChangingYourMind(Runnable meanwhile)
 	{
 		closeUpOnTheMan();
 		rig.eyeKeyDown();
+		meanwhile.run();
 		rig.playMs(320);
 		int zoom = rig.game.zoom;
 		rig.eyeKeyUp();
@@ -780,19 +859,13 @@ public class DialogueCloseUpTest
 			assertEquals("frame " + frame, before, rig.game.zoom, 60);
 		}
 		assertEquals(EYE, rig.plugin.getCameraState());
-		assertOwnView("back in");
+		return rig.game.zoom;
 	}
 
 	@Test
 	public void troubleEndsIt() throws Exception
 	{
-		assertEndsWith("a hit", () ->
-		{
-			HitsplatApplied hit = new HitsplatApplied();
-			hit.setActor(rig.game.player);
-			hit.setHitsplat(FakeClient.proxy(Hitsplat.class, (name, args) -> null));
-			rig.eventBus.post(hit);
-		});
+		assertEndsWith("a hit", this::hit);
 		assertEndsWith("an attacker", () ->
 		{
 			FakeClient.Person goblin = rig.game.new Person(TILE, 0);
