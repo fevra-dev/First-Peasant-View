@@ -263,7 +263,8 @@ class FirstPersonLookHandler implements Runnable, KeyListener
 			pitchNorm = -pitchNorm;
 		}
 
-		double maxJau14ThisTick = config.lookSensitivity() / 10.0 * MAX_JAU14_PER_SECOND * deltaSeconds;
+		int sensitivity = reachLook ? config.reachSensitivity() : config.lookSensitivity();
+		double maxJau14ThisTick = sensitivity / 10.0 * MAX_JAU14_PER_SECOND * deltaSeconds;
 
 		turnYaw(yawNorm * maxJau14ThisTick);
 		turnPitch(pitchNorm * maxJau14ThisTick);

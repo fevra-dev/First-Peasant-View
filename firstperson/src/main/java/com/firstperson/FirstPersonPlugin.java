@@ -191,10 +191,10 @@ public class FirstPersonPlugin extends Plugin
 	// biased flat: a near-horizon "looking forward" entry.
 	private static final int FIRST_PERSON_PITCH_TARGET = 300;
 	private static final int LEVEL_PITCH = 1;
+	static final int FIRST_LOOK_HEIGHT = 220;
 	private static final int UNRELAXED_HIGHEST_LOOK = 1024;
 	static final int EYE_ZOOM_MIN = 128;
 	static final int EYE_ZOOM_MAX = 896;
-	static final int EASE_MS = 150;
 	private static final double NEAREST_TARGET_UNITS = 100;
 	private static final double USUAL_TARGET_UNITS = 200;
 	private static final double USUAL_TARGET_HEIGHT = 240;
@@ -296,7 +296,7 @@ public class FirstPersonPlugin extends Plugin
 	private volatile Glide glide;
 	private boolean settlingPitch;
 	private int writtenPitch = -1;
-	private int lookHeight = LEVEL_PITCH;
+	private int lookHeight = FIRST_LOOK_HEIGHT;
 	private int eyeZoom;
 
 	private WorldPoint aimTile;
@@ -454,6 +454,9 @@ public class FirstPersonPlugin extends Plugin
 	private void letGo(EyeKey.Release release, long nowMs)
 	{
 		boolean onTheWayOut = stateMachine.getState() == CameraStateMachine.CamState.EYE;
+		log.info("[FPV] eye view key {} after {} ms {}: pitch {}, zoom {}, glide {} {}", release,
+			(nanoClock.getAsLong() - reachStartNanos) / 1_000_000, onTheWayOut ? "on the way out" : "outside",
+			client.getCameraPitchTarget(), currentZoom(), config.glideSpeed(), config.glideStyle());
 		if (release == EyeKey.Release.TAP && onTheWayOut)
 		{
 			reach = Reach.TAPPED;
@@ -626,13 +629,12 @@ public class FirstPersonPlugin extends Plugin
 		{
 			rememberEyeView();
 			saveEyeZoom();
-			GlideSpeed speed = config.glideSpeed();
 			int eyePitch = client.getCameraPitchTarget();
 			int pitch = Math.max(ReachFraming.LOWEST_PITCH, eyePitch);
 			Framing eye = new Framing(currentZoom(), eyePitch, EyeCameraDriver.LEAN_BACK_UNITS);
 			Framing outside = new Framing(reachZoom(pitch), pitch, EyeCameraDriver.orbitDistance(pitch));
 			eyeDriver.beginGlideOut();
-			begin(new Glide(outside, eye, targetUnits(), speed.inMs, speed.outMs, true, now));
+			begin(new Glide(outside, eye, targetUnits(), config.glideSpeed(), config.glideStyle(), true, now));
 		}
 		reach = Reach.HELD;
 		reachStartNanos = now;
@@ -682,8 +684,7 @@ public class FirstPersonPlugin extends Plugin
 		double cameraUnits = EyeCameraDriver.orbitDistance(pitch);
 		Framing own = new Framing(orbitZoomNow(), orbitPitch, cameraUnits);
 		Framing reached = new Framing(currentZoom(), pitch, cameraUnits);
-		int ms = config.glideSpeed() == GlideSpeed.OFF ? 0 : EASE_MS;
-		begin(new Glide(own, reached, USUAL_TARGET_UNITS, 0, ms, true, now));
+		begin(new Glide(own, reached, USUAL_TARGET_UNITS, config.glideSpeed(), GlideStyle.SMOOTH, true, now));
 		ease(now);
 	}
 
@@ -1053,7 +1054,7 @@ public class FirstPersonPlugin extends Plugin
 		Framing orbit = new Framing(currentZoom(), drawnPitch, EyeCameraDriver.orbitDistance(drawnPitch));
 		Framing eye = new Framing(eyeZoom, lookHeight, EyeCameraDriver.LEAN_BACK_UNITS);
 		eyeDriver.beginGlide();
-		begin(new Glide(orbit, eye, targetUnits(), speed.inMs, speed.outMs, false, nanoClock.getAsLong()));
+		begin(new Glide(orbit, eye, targetUnits(), speed, config.glideStyle(), false, nanoClock.getAsLong()));
 	}
 
 	private int[] readOrbitZoom()
@@ -1449,7 +1450,7 @@ public class FirstPersonPlugin extends Plugin
 		boolean leavingEyeView = stateMachine.getState() == CameraStateMachine.CamState.EYE;
 		stateMachine.submit(CameraStateMachine.CamEvent.DEACTIVATE, System.currentTimeMillis());
 		stopGliding();
-		lookHeight = LEVEL_PITCH;
+		lookHeight = FIRST_LOOK_HEIGHT;
 		restoreZoomDefaults();
 		if (leavingEyeView)
 		{

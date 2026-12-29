@@ -174,7 +174,7 @@ class PluginRig
 	{
 		tapEyeKey();
 		passMs(GlideSpeed.NORMAL.inMs);
-		passMs(FirstPersonPlugin.EASE_MS);
+		passMs(GlideSpeed.NORMAL.outMs);
 	}
 
 	void tapEyeKey()

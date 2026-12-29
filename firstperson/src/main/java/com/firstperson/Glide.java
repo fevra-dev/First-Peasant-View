@@ -11,31 +11,32 @@ final class Glide
 	private final Framing orbit;
 	private final Framing eye;
 	private final double targetUnits;
-	private final int inMs;
-	private final int outMs;
+	private final GlideSpeed speed;
+	private final GlideStyle style;
 	private double orbitPitch;
 	private double eyePitch;
 	private volatile boolean outward;
 	private long startNanos;
 
-	Glide(Framing orbit, Framing eye, double targetUnits, int inMs, int outMs, boolean outward, long nowNanos)
+	Glide(Framing orbit, Framing eye, double targetUnits, GlideSpeed speed, GlideStyle style, boolean outward, long nowNanos)
 	{
 		this.orbit = orbit;
 		this.eye = eye;
 		this.orbitPitch = orbit.pitch;
 		this.eyePitch = eye.pitch;
 		this.targetUnits = targetUnits;
-		this.inMs = inMs;
-		this.outMs = outMs;
+		this.speed = speed;
+		this.style = style;
 		this.outward = outward;
 		this.startNanos = nowNanos;
 	}
 
 	void reverse(long nowNanos)
 	{
-		double left = 1 - timeFraction(nowNanos);
+		double progress = progress(nowNanos);
 		outward = !outward;
-		startNanos = nowNanos - Math.round(left * lengthMs() * NANOS_PER_MS);
+		double travelled = outward ? 1 - progress : progress;
+		startNanos = nowNanos - Math.round(style.timeToTravel(travelled) * lengthMs() * NANOS_PER_MS);
 	}
 
 	boolean isOutward()
@@ -51,18 +52,18 @@ final class Glide
 	/** 0 at the normal camera, 1 in the eyes. */
 	double progress(long nowNanos)
 	{
-		double t = timeFraction(nowNanos);
-		double eased = t * t * (3 - 2 * t);
-		return outward ? 1 - eased : eased;
+		double travelled = style.travelled(timeFraction(nowNanos));
+		return outward ? 1 - travelled : travelled;
 	}
 
-	/** Solved so that whatever is targetUnits away changes size on screen evenly, however the camera's distance changes. */
+	/** Solved so that whatever is targetUnits away changes size on screen as the style says, however the camera's distance changes. */
 	int zoom(long nowNanos)
 	{
 		double progress = progress(nowNanos);
-		double logSize = between(logSize(orbit), logSize(eye), progress);
+		double logSize = between(logSize(orbit), logSize(eye), progress) - style.shrink(progress);
 		double units = targetUnits + between(orbit.cameraUnits, eye.cameraUnits, progress);
-		return (int) Math.round((logSize + Math.log(units)) / LOG_SCALE_PER_ZOOM);
+		int zoom = (int) Math.round((logSize + Math.log(units)) / LOG_SCALE_PER_ZOOM);
+		return Math.max(zoom, Math.min(orbit.zoom, eye.zoom));
 	}
 
 	int pitch(long nowNanos)
@@ -91,7 +92,7 @@ final class Glide
 
 	private int lengthMs()
 	{
-		return outward ? outMs : inMs;
+		return outward ? speed.outMs : speed.inMs;
 	}
 
 	private static double between(double from, double to, double progress)

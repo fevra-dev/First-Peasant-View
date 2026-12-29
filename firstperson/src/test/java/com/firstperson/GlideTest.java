@@ -15,7 +15,12 @@ public class GlideTest
 
 	private static Glide glide(GlideSpeed speed, boolean outward)
 	{
-		return new Glide(ORBIT, EYE, MONSTER_UNITS, speed.inMs, speed.outMs, outward, START);
+		return glide(speed, GlideStyle.SMOOTH, outward);
+	}
+
+	private static Glide glide(GlideSpeed speed, GlideStyle style, boolean outward)
+	{
+		return new Glide(ORBIT, EYE, MONSTER_UNITS, speed, style, outward, START);
 	}
 
 	private static long after(double ms)
@@ -26,22 +31,61 @@ public class GlideTest
 	@Test
 	public void endsAreExact()
 	{
-		for (GlideSpeed speed : GlideSpeed.values())
+		for (GlideStyle style : GlideStyle.values())
 		{
-			for (boolean outward : new boolean[]{false, true})
+			for (GlideSpeed speed : GlideSpeed.values())
 			{
-				String which = speed + (outward ? " out" : " in");
-				int ms = outward ? speed.outMs : speed.inMs;
-				Glide glide = glide(speed, outward);
-				if (speed != GlideSpeed.OFF)
-				{
-					assertAt(which + " start", outward ? EYE : ORBIT, glide, START);
-					assertFalse(which, glide.isDone(after(ms - 1)));
-				}
-				assertAt(which + " end", outward ? ORBIT : EYE, glide, after(ms));
-				assertTrue(which, glide.isDone(after(ms)));
-				assertAt(which + " later", outward ? ORBIT : EYE, glide, after(ms + 5000));
+				assertEndsAreExact(speed, style, false);
+				assertEndsAreExact(speed, style, true);
 			}
+		}
+	}
+
+	private static void assertEndsAreExact(GlideSpeed speed, GlideStyle style, boolean outward)
+	{
+		String which = speed + " " + style + (outward ? " out" : " in");
+		int ms = outward ? speed.outMs : speed.inMs;
+		Glide glide = glide(speed, style, outward);
+		if (speed != GlideSpeed.OFF)
+		{
+			assertAt(which + " start", outward ? EYE : ORBIT, glide, START);
+			assertFalse(which, glide.isDone(after(ms - 1)));
+		}
+		assertAt(which + " end", outward ? ORBIT : EYE, glide, after(ms));
+		assertTrue(which, glide.isDone(after(ms)));
+		assertAt(which + " later", outward ? ORBIT : EYE, glide, after(ms + 5000));
+	}
+
+	@Test
+	public void theStylesTravelDifferently()
+	{
+		for (boolean outward : new boolean[]{false, true})
+		{
+			assertTrue("gentle leaves later", travelled(GlideStyle.GENTLE, 0.2, outward) < travelled(GlideStyle.SMOOTH, 0.2, outward) - 0.03);
+			assertTrue("and arrives earlier", travelled(GlideStyle.GENTLE, 0.8, outward) > travelled(GlideStyle.SMOOTH, 0.8, outward) + 0.03);
+			assertTrue("soft landing leaves at once", travelled(GlideStyle.SOFT_LANDING, 0.2, outward) > 0.4);
+			assertTrue("and slows into place", travelled(GlideStyle.SOFT_LANDING, 0.9, outward) - travelled(GlideStyle.SOFT_LANDING, 0.8, outward) < 0.01);
+		}
+	}
+
+	private static double travelled(GlideStyle style, double timeFraction, boolean outward)
+	{
+		int ms = outward ? GlideSpeed.SLOW.outMs : GlideSpeed.SLOW.inMs;
+		double progress = glide(GlideSpeed.SLOW, style, outward).progress(after(ms * timeFraction));
+		return outward ? 1 - progress : progress;
+	}
+
+	@Test
+	public void rushShrinksTheMonsterOnTheWayAndNeverLeavesTheZoomRange()
+	{
+		Glide rush = glide(GlideSpeed.SLOW, GlideStyle.RUSH, false);
+		Glide smooth = glide(GlideSpeed.SLOW, GlideStyle.SMOOTH, false);
+		assertTrue("halfway", rush.zoom(after(200)) < smooth.zoom(after(200)) - 60);
+		Framing widest = new Framing(EYE.zoom, 1024, 1229);
+		Glide fromWidest = new Glide(widest, EYE, MONSTER_UNITS, GlideSpeed.SLOW, GlideStyle.RUSH, false, START);
+		for (int ms = 0; ms <= 400; ms += 5)
+		{
+			assertTrue("at " + ms + " ms", fromWidest.zoom(after(ms)) >= EYE.zoom);
 		}
 	}
 
@@ -85,6 +129,24 @@ public class GlideTest
 	private static double logSize(int zoom, double cameraUnits)
 	{
 		return Glide.LOG_SCALE_PER_ZOOM * zoom - Math.log(MONSTER_UNITS + cameraUnits);
+	}
+
+	@Test
+	public void reversingNeverJumpsInAnyStyle()
+	{
+		for (GlideStyle style : GlideStyle.values())
+		{
+			for (boolean outward : new boolean[]{false, true})
+			{
+				Glide glide = glide(GlideSpeed.SLOW, style, outward);
+				long turn = after(70);
+				double progress = glide.progress(turn);
+				int zoom = glide.zoom(turn);
+				glide.reverse(turn);
+				assertEquals(style + " progress", progress, glide.progress(turn), 1e-6);
+				assertEquals(style + " zoom", zoom, glide.zoom(turn), 1);
+			}
+		}
 	}
 
 	@Test

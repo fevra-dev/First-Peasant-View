@@ -432,6 +432,22 @@ double headFits = eyeZoom + Math.log(0.8 * viewportHeight / 2 * headDepth / Math
 
 ---
 
+### Field notes: the operator played Task 5, 2026-12-28
+
+Eye zoom 128, *Glide* Slow, *Look sensitivity* 10, *Lock zoom* off, *Relax pitch* off. Source: the client log from 20:44, six screenshots.
+
+- `[operator]` "wow feeling good". `[measured]` 101 returns to eye view, no failed frame.
+- `[operator]` The mouse is too quick while holding the key. Built: *Sensitivity while reaching*, default 3. It was following *Look sensitivity*.
+- `[operator]` "these felt optimal angles and distance". `[measured]` The three eye view screenshots (20:58:35, 20:59:23, 20:59:39) follow readings of
+  pitch 221, 285 and 210, all at eye zoom 128, and in each the giant is in view from head to feet, which closes the question left from Task 4. The
+  first look height is now 220, not 1. The two from outside (20:59:33, 20:59:41) have no reading: the log did not say whether the key was held or
+  what the tilt was. It now writes one line each time the key is let go. The sixth (20:58:39) is the game's own camera with first person off.
+- `[operator]` Asked to explore more zoom and animation for the glide, and slower speeds. Built to try: Slower, Slowest, and *Glide style* (Smooth, Gentle,
+  Soft landing, Rush). The ease after a tap now takes as long as the way out, so it matches the speed. **Afterwards, remove the ones nobody picks.**
+- **Slower glides make the swallowed inventory clicks worse:** up to 0.6 s on Slowest. Task 8 fixes that.
+
+---
+
 ### Task 5b: Optionally hide players in the way while `3` is held
 
 `[operator]` 2026-12-28: "We'll definitely add an optional toggle anyways for after task 5 where we can hide players between camera and you only

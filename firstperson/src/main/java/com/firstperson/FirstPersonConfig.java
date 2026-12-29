@@ -139,6 +139,17 @@ public interface FirstPersonConfig extends Config
 		return 3;
 	}
 
+	@Range(min = 1, max = 10)
+	@ConfigItem(
+		keyName = "reachSensitivity",
+		name = "Sensitivity while reaching",
+		description = "Turn rate while you hold the eye view key to lean out of eye view. Same scale as Look sensitivity"
+	)
+	default int reachSensitivity()
+	{
+		return 3;
+	}
+
 	@ConfigItem(
 		keyName = "lookDeadzonePixels",
 		name = "Look deadzone (px)",
@@ -243,11 +254,21 @@ public interface FirstPersonConfig extends Config
 	@ConfigItem(
 		keyName = "glideSpeed",
 		name = "Glide",
-		description = "How fast the camera travels between the normal view and your eyes when you press the eye view key. Off switches at once"
+		description = "How fast the camera travels between the normal view and your eyes when you press the eye view key. Off switches at once. On the slow settings an attack takes longer, because clicks wait until the camera has arrived"
 	)
 	default GlideSpeed glideSpeed()
 	{
 		return GlideSpeed.NORMAL;
+	}
+
+	@ConfigItem(
+		keyName = "glideStyle",
+		name = "Glide style",
+		description = "How the camera moves on the way. Smooth: starts and stops evenly. Gentle: the same, softer at both ends. Soft landing: leaves at once and slows into place. Rush: the view widens on the way, so the world rushes past"
+	)
+	default GlideStyle glideStyle()
+	{
+		return GlideStyle.SMOOTH;
 	}
 
 	@ConfigItem(

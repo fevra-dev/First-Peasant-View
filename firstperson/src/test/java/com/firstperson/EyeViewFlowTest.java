@@ -32,6 +32,7 @@ public class EyeViewFlowTest
 {
 	private static final int MODE_NORMAL = 0;
 	private static final int MODE_DETACHED = 1;
+	private static final int STARTING_LOOK_HEIGHT = 220;
 
 	private final NPC goblin = FakeClient.proxy(NPC.class, (name, args) -> name.equals("getCombatLevel") ? 2 : null);
 	private PluginRig rig;
@@ -716,7 +717,7 @@ public class EyeViewFlowTest
 		rig.passMs(130);
 		assertEquals("at 250 ms", 0, cameraToEyeUnits(rig), 1);
 		assertEquals(128, rig.game.zoom);
-		assertEquals(1, rig.game.pitchTarget);
+		assertEquals(STARTING_LOOK_HEIGHT, rig.game.pitchTarget);
 	}
 
 	@Test
@@ -850,7 +851,7 @@ public class EyeViewFlowTest
 		rig.tapEyeKey();
 		assertView(EYE, rig);
 		assertEquals(128, rig.game.zoom);
-		assertEquals(1, rig.game.pitchTarget);
+		assertEquals(STARTING_LOOK_HEIGHT, rig.game.pitchTarget);
 		rig.frame();
 		rig.frame();
 		assertEquals(0, cameraToEyeUnits(rig), 1);
@@ -933,7 +934,7 @@ public class EyeViewFlowTest
 	{
 		rig.pressEyeKey();
 		rig.playMs(400);
-		assertEquals("first entry", 1, rig.game.pitchTarget);
+		assertEquals("first entry", STARTING_LOOK_HEIGHT, rig.game.pitchTarget);
 
 		rig.game.pitchTarget = 600;
 		rig.playMs(40);
@@ -953,14 +954,14 @@ public class EyeViewFlowTest
 
 		rig.pressToggleKey();
 		rig.pressEyeKey();
-		assertEquals("after turning first person off", 1, rig.game.pitchTarget);
+		assertEquals("after turning first person off", STARTING_LOOK_HEIGHT, rig.game.pitchTarget);
 
 		rig.game.pitchTarget = 600;
 		rig.playMs(40);
 		rig.stopPlugin();
 		rig.startPlugin();
 		rig.pressEyeKey();
-		assertEquals("after a plugin restart", 1, rig.game.pitchTarget);
+		assertEquals("after a plugin restart", STARTING_LOOK_HEIGHT, rig.game.pitchTarget);
 	}
 
 	@Test
@@ -974,7 +975,7 @@ public class EyeViewFlowTest
 		assertEquals("the normal camera heads for its own tilt", 300, rig.game.pitchTarget);
 		rig.game.pitchFloor = 1;
 		rig.pressEyeKey();
-		assertEquals(1, rig.game.pitchTarget);
+		assertEquals(STARTING_LOOK_HEIGHT, rig.game.pitchTarget);
 	}
 
 	@Test
@@ -994,7 +995,7 @@ public class EyeViewFlowTest
 			drawn = rig.game.drawnPitch;
 		}
 		rig.playMs(13_000);
-		assertEquals(1, rig.game.drawnPitch);
+		assertEquals(STARTING_LOOK_HEIGHT, rig.game.drawnPitch);
 	}
 
 	@Test
@@ -1096,7 +1097,7 @@ public class EyeViewFlowTest
 		rig.game.pitchTarget = 300;
 		rig.pressEyeKey();
 		rig.playMs(600);
-		assertEquals("in eye view", 1, rig.game.pitchTarget);
+		assertEquals("in eye view", STARTING_LOOK_HEIGHT, rig.game.pitchTarget);
 
 		rig.pressEyeKey();
 		assertView(ORBIT, rig);
@@ -1144,7 +1145,7 @@ public class EyeViewFlowTest
 		assertView("released", EYE, rig);
 		assertEquals(0, cameraToEyeUnits(rig), 1);
 		assertEquals(128, rig.game.zoom);
-		assertEquals(1, rig.game.pitchTarget);
+		assertEquals(STARTING_LOOK_HEIGHT, rig.game.pitchTarget);
 	}
 
 	@Test
@@ -1313,11 +1314,11 @@ public class EyeViewFlowTest
 		rig.tapEyeKey();
 		assertEquals("turns round from where you steered it", 900, rig.game.pitchTarget, 1);
 		rig.passMs(60);
-		assertTrue("on the way back, " + rig.game.pitchTarget, rig.game.pitchTarget > 1 && rig.game.pitchTarget < 900);
+		assertTrue("on the way back, " + rig.game.pitchTarget, rig.game.pitchTarget > STARTING_LOOK_HEIGHT && rig.game.pitchTarget < 900);
 		rig.passMs(65);
 		rig.frame();
 		assertView(EYE, rig);
-		assertEquals("the look height you had", 1, rig.game.pitchTarget);
+		assertEquals("the look height you had", STARTING_LOOK_HEIGHT, rig.game.pitchTarget);
 	}
 
 	@Test
@@ -1390,6 +1391,76 @@ public class EyeViewFlowTest
 		assertTrue("on the way out", rig.cursorSteers());
 		rig.eyeKeyUp();
 		assertFalse("not after a tap", rig.cursorSteers());
+	}
+
+	@Test
+	public void reachingHasItsOwnSensitivity() throws Exception
+	{
+		rig = in(EYE);
+		rig.set("firstperson", "lookSensitivity", 10);
+		rig.set("firstperson", "reachSensitivity", 2);
+		rig.plugin.getLookHandler().setLookHeld(true);
+		int looking = turnedInOneFrame(rig);
+		rig.eyeKeyDown();
+		rig.passMs(400);
+		int reaching = turnedInOneFrame(rig);
+		assertEquals("a fifth, also with the look key on", looking / 5.0, reaching, looking * 0.05);
+		rig.eyeKeyUp();
+		rig.passMs(250);
+		assertEquals("back in your eyes", looking, turnedInOneFrame(rig), looking * 0.2);
+	}
+
+	private static int turnedInOneFrame(PluginRig rig) throws Exception
+	{
+		rig.game.yawTarget = 8000;
+		rig.game.mouseX = 0;
+		rig.frame();
+		int before = rig.game.yawTarget;
+		rig.steeringFrame();
+		rig.game.mouseX = FakeClient.CENTER_X;
+		return rig.game.yawTarget - before;
+	}
+
+	@Test
+	public void theEaseAfterATapTakesAsLongAsTheWayOut() throws Exception
+	{
+		for (GlideSpeed speed : List.of(GlideSpeed.QUICK, GlideSpeed.SLOWEST))
+		{
+			PluginRig rig = in(EYE);
+			rig.set("firstperson", "glideSpeed", speed);
+			rig.tapEyeKey();
+			rig.passMs(speed.outMs);
+			assertView(speed.name(), ORBIT, rig);
+			rig.passMs(speed.outMs / 2);
+			assertTrue(speed + " still easing, " + rig.game.zoom, rig.game.zoom < 1000);
+			rig.passMs(speed.outMs / 2);
+			assertEquals(speed.name(), 1034, rig.game.zoom);
+		}
+	}
+
+	@Test
+	public void glideStyleIsTheOneYouPicked() throws Exception
+	{
+		assertTrue("out", zoomHalfWayOut(GlideStyle.RUSH) < zoomHalfWayOut(GlideStyle.SMOOTH) - 30);
+		assertTrue("in", zoomHalfWayIn(GlideStyle.RUSH) < zoomHalfWayIn(GlideStyle.SMOOTH) - 30);
+	}
+
+	private static int zoomHalfWayIn(GlideStyle style) throws Exception
+	{
+		PluginRig rig = zoomedTo(700);
+		rig.set("firstperson", "glideStyle", style);
+		rig.tapEyeKey();
+		rig.passMs(125);
+		return rig.game.zoom;
+	}
+
+	private static int zoomHalfWayOut(GlideStyle style) throws Exception
+	{
+		PluginRig rig = in(EYE);
+		rig.set("firstperson", "glideStyle", style);
+		rig.eyeKeyDown();
+		rig.passMs(75);
+		return rig.game.zoom;
 	}
 
 	@Test

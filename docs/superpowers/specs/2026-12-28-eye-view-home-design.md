@@ -97,7 +97,8 @@ The engine draws with an angle it settles after our last chance to write, so the
   face below the compass strip.
 - You can look up to level. The engine allows no higher.
 - The eye zoom starts at 128, the widest. Scrolling changes it, and leaving eye view saves it to *Eye view closeness*.
-- The look height is remembered until the plugin is turned off. The first entry starts level.
+- The look height is remembered until the plugin is turned off. The first entry starts at 220, about 5° down: `[operator]` level at first,
+  changed after playing Task 5.
 
 ### 3. The glide
 
@@ -107,6 +108,7 @@ The engine draws with an angle it settles after our last chance to write, so the
   `scale = 472 * e^(0.00271 * (zoom - 128))`.
 - Pitch eases along with it.
 - One setting, *Glide*: Off, Quick (150 ms in, 90 out), Normal (250, 150), Slow (400, 240). Off is a cut. Default Normal.
+  Slower (650, 400) and Slowest (1000, 600), and a *Glide style*, were added for trying out after Task 5.
 - Every forced exit (cutscene, conflict, error, logout, turning the plugin off) is a cut. Only the player's own key glides.
 - Pressing `3` during a glide in reverses it from where it is.
 - `[operator]` "very smooth and yes".
@@ -116,7 +118,7 @@ The engine draws with an angle it settles after our last chance to write, so the
 - Pressing `3` in eye view starts the glide out at once. Released within 300 ms it was a tap, and you stay out. Held longer, letting go
   brings you back. A click that lands on something during the press makes it a reach, however short it was.
 - Scene clicks during the glide out are swallowed, so an early attack click cannot turn into a walk.
-- **After a tap,** zoom and tilt ease in 150 ms from the reach framing to the player's own, as saved on entering eye view. If the plugin
+- **After a tap,** zoom and tilt ease, as long as the way out takes, from the reach framing to the player's own, as saved on entering eye view. If the plugin
   was started with `3`, that is the plugin's normal camera with its own settings. `[operator]` Confirmed.
 - While it is held, the cursor steers as with the look key.
 - The reach camera tilts to at least pitch 400 (about 9° down). That is 2.3 tiles closer than at 1024 and aims higher up the monster.
