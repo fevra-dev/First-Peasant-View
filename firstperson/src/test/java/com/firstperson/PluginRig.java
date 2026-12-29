@@ -325,12 +325,12 @@ class PluginRig
 		look.setLookHeld(false);
 	}
 
-	/** A frame that the look handler, which reads the real clock, takes for 20 ms. */
+	/** A frame that the look handler takes for 20 ms. */
 	void steeringFrame() throws Exception
 	{
 		Field last = FirstPersonLookHandler.class.getDeclaredField("lastFrameNanos");
 		last.setAccessible(true);
-		last.setLong(plugin.getLookHandler(), System.nanoTime() - 20_000_000);
+		last.setLong(plugin.getLookHandler(), nanos - 20_000_000);
 		frame();
 	}
 

@@ -26,7 +26,7 @@ import net.runelite.client.input.KeyListener;
  * which meant actual turn speed scaled with framerate: someone at 144fps
  * would have turned meaningfully faster than someone at 50fps for the
  * identical sensitivity setting, silently. Fixed here with
- * System.nanoTime()-based delta timing, tracked internally since the
+ * delta timing on the plugin's clock, tracked internally since the
  * frame hook doesn't provide it.
  *
  * Also stands down while FirstPersonPlugin#isCameraOverridden() is true,
@@ -199,7 +199,7 @@ class FirstPersonLookHandler implements Runnable, KeyListener
 			return;
 		}
 
-		long now = System.nanoTime();
+		long now = plugin.nanoClock.getAsLong();
 		if (lastFrameNanos == 0L)
 		{
 			// First frame since activation or since input last resumed.

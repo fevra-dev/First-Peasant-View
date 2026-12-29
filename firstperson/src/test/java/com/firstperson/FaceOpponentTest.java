@@ -78,11 +78,11 @@ public class FaceOpponentTest
 
 	private static void frameLasting(double ms, PluginRig rig) throws Exception
 	{
-		long start = System.nanoTime() - (long) (ms * 1_000_000);
-		startClock(rig.plugin.getLookHandler(), start);
+		long length = (long) (ms * 1_000_000);
+		startClock(rig.plugin.getLookHandler(), rig.plugin.nanoClock.getAsLong() - length);
 		Field writer = FirstPersonPlugin.class.getDeclaredField("autoWriter");
 		writer.setAccessible(true);
-		startClock(writer.get(rig.plugin), start);
+		startClock(writer.get(rig.plugin), System.nanoTime() - length);
 		rig.frame();
 	}
 
