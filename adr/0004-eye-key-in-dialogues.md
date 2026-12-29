@@ -78,12 +78,18 @@ Grilled 2026-12-28 (`grill-with-threat-model`) against a first draft that had on
 
 - **Attack:** a press starts in a dialogue and ends outside it, or the other way round, and acts twice or gets stuck.
 - **Answer:** the owner is decided once, when the key goes down, and kept until release. `aReleaseIsAlwaysHandled` and
-  `aDialogueAnsweredWithThreeDoesNotChangeTheViewOnTheRepeat` already cover this for `3`; both get a second case with a spare key.
+  `aDialogueAnsweredWithThreeDoesNotChangeTheViewOnTheRepeat` already cover this for `3`, and
+  `aDialogueOpeningOrClosingDoesNotSplitAPress` covers it for a spare key.
 
 ### 7. A dialogue that listens for other keys
 
 - **Attack:** a game menu answers to something other than digits and space, and the plugin eats it.
 - **Answer:** accepted `[assumed]`: none is known. If one turns up, a click still answers it, and the key is a setting.
+
+### Review
+
+One fresh reviewer, 2026-12-28, on commit 52db14d: no defect found, and 10 of 10 deliberate breaks made a test fail. Accepted from it: if a cutscene
+refuses the automatic return after a fight, the view stays in the normal camera afterwards, as it already does on a boat. No test covers that.
 
 ## Enforcement
 
@@ -91,7 +97,7 @@ Built 2026-12-28, except the Semgrep rule in the last row.
 
 | Rule | What fails if it is broken |
 |---|---|
-| 1 | `EyeViewFlowTest`, from OFF, ORBIT and EYE: `` ` `` changes the view in a dialogue and in an option menu; it types in an amount box, a RuneLite panel and the PIN pad; `3`, number pad 3, space, and `` ` `` already turned into space all reach the game |
+| 1 | `EyeViewFlowTest`, from OFF, ORBIT and EYE: `` ` `` changes the view in a dialogue and in an option menu; it types in an amount box, a RuneLite panel and the PIN pad; digits from the top row and the number pad, space, and `` ` `` already turned into space all reach the game |
 | 1, stuck mode | Same test: `MESLAYERMODE` above 0 with nothing open does not block the key |
 | 2 | The existing cases of `typingThreeReachesTheGame`, `holdingThreeLeavesEyeViewWithTextInTheChatLine` and `losingFocusOrRebindingEndsThePress`, unchanged |
 | 3 | Same test: with `CUTSCENE_STATUS` 1, no entry from OFF or ORBIT, and the key still leaves EYE |
