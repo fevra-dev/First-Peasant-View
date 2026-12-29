@@ -1030,17 +1030,17 @@ public class FirstPersonMathTest
 	// override detector made the player model flash into view on any
 	// transient detector wobble (combat nudges, pitch pinned at its
 	// clamp). Hiding is unconditional while active+enabled.
-	// Phase 1b: gains eyeState — own-model hiding is FORCED in EYE
-	// regardless of the config, since the camera sits at the player's
-	// eyes there (you'd be looking at the inside of your own head).
+	// Phase 1b: gains inTheWay — own-model hiding is FORCED in EYE and in a
+	// reach, regardless of the config: at the eyes you'd be looking at the
+	// inside of your own head, and in a reach you'd stand before the target.
 	static boolean renderCallbackShouldDraw(boolean pluginActive, boolean hideOwnModelEnabled,
-		boolean isLocalPlayerRenderable, boolean eyeState)
+		boolean isLocalPlayerRenderable, boolean inTheWay)
 	{
 		if (!pluginActive || !isLocalPlayerRenderable)
 		{
 			return true;
 		}
-		if (eyeState)
+		if (inTheWay)
 		{
 			return false;
 		}

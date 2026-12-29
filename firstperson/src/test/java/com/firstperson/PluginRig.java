@@ -8,6 +8,7 @@ import com.google.inject.Injector;
 import com.google.inject.Provides;
 import java.awt.Container;
 import java.awt.event.KeyEvent;
+import java.awt.event.MouseEvent;
 import java.io.File;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
@@ -29,6 +30,7 @@ import net.runelite.client.events.PluginChanged;
 import net.runelite.client.game.NPCManager;
 import net.runelite.client.input.KeyListener;
 import net.runelite.client.input.KeyManager;
+import net.runelite.client.input.MouseManager;
 import net.runelite.client.plugins.camera.CameraConfig;
 import net.runelite.client.plugins.camera.CameraPlugin;
 import net.runelite.client.ui.DrawManager;
@@ -167,11 +169,12 @@ class PluginRig
 		clientTurn();
 	}
 
-	/** A tap, and time for the glide it starts. */
+	/** A tap, and time for everything it starts. */
 	void pressEyeKey()
 	{
 		tapEyeKey();
 		passMs(GlideSpeed.NORMAL.inMs);
+		passMs(FirstPersonPlugin.EASE_MS);
 	}
 
 	void tapEyeKey()
@@ -194,8 +197,13 @@ class PluginRig
 
 	void eyeKeyUp()
 	{
-		keys().processKeyReleased(keyEvent(KeyEvent.KEY_RELEASED, eyeKey, eyeCharacter));
+		eyeKeyUpBeforeTheNextFrame();
 		clientTurn();
+	}
+
+	void eyeKeyUpBeforeTheNextFrame()
+	{
+		keys().processKeyReleased(keyEvent(KeyEvent.KEY_RELEASED, eyeKey, eyeCharacter));
 	}
 
 	boolean typeReachesGame(char character)
@@ -203,6 +211,25 @@ class PluginRig
 		KeyEvent typed = typed(character);
 		keys().processKeyTyped(typed);
 		return !typed.isConsumed();
+	}
+
+	boolean clickReachesGame(int x, int y)
+	{
+		MouseEvent click = new MouseEvent(new Container(), MouseEvent.MOUSE_PRESSED, 0, 0, x, y, 1, false, MouseEvent.BUTTON1);
+		return !injector.getInstance(MouseManager.class).processMousePressed(click).isConsumed();
+	}
+
+	/** Whether a cursor left of the middle turns the view, and the view is then put back. */
+	boolean cursorSteers() throws Exception
+	{
+		int yaw = game.yawTarget;
+		game.mouseX = 0;
+		frame();
+		steeringFrame();
+		boolean turned = game.yawTarget != yaw;
+		game.mouseX = FakeClient.CENTER_X;
+		game.yawTarget = yaw;
+		return turned;
 	}
 
 	void loseFocus()
@@ -288,12 +315,18 @@ class PluginRig
 		game.mouseY = cursorY;
 		for (int i = 0; i < frames; i++)
 		{
-			Field last = FirstPersonLookHandler.class.getDeclaredField("lastFrameNanos");
-			last.setAccessible(true);
-			last.setLong(look, System.nanoTime() - 20_000_000);
-			frame();
+			steeringFrame();
 		}
 		look.setLookHeld(false);
+	}
+
+	/** A frame that the look handler, which reads the real clock, takes for 20 ms. */
+	void steeringFrame() throws Exception
+	{
+		Field last = FirstPersonLookHandler.class.getDeclaredField("lastFrameNanos");
+		last.setAccessible(true);
+		last.setLong(plugin.getLookHandler(), System.nanoTime() - 20_000_000);
+		frame();
 	}
 
 	void frame()

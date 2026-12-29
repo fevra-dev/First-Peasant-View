@@ -1,5 +1,6 @@
 package com.firstperson;
 
+import java.awt.Rectangle;
 import java.lang.reflect.Proxy;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -8,11 +9,13 @@ import net.runelite.api.Actor;
 import net.runelite.api.Client;
 import net.runelite.api.Constants;
 import net.runelite.api.GameState;
+import net.runelite.api.NPC;
 import net.runelite.api.Player;
 import net.runelite.api.Point;
 import net.runelite.api.Scene;
 import net.runelite.api.WorldView;
 import net.runelite.api.coords.LocalPoint;
+import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.gameval.InterfaceID;
 import net.runelite.api.gameval.VarClientID;
 import net.runelite.api.widgets.Widget;
@@ -55,6 +58,7 @@ class FakeClient
 		switch (name)
 		{
 			case "getLocalLocation": return new LocalPoint(6400, 6400, -1);
+			case "getWorldLocation": return new WorldPoint(3200, 3200, 0);
 			case "getInteracting": return opponent;
 			case "getWorldView": return worldViewOfPlayer();
 			default: return null;
@@ -121,6 +125,7 @@ class FakeClient
 			case "getWidget": return args.length == 1 ? widgets.get(args[0]) : null;
 			case "getVarcStrValue": return (Integer) args[0] == VarClientID.CHATINPUT ? chatLine : "";
 			case "getFocusedInputFieldWidget": return inputFieldFocused ? visibleWidget() : null;
+			case "getScale": return (int) Math.round(472 * Math.exp(Glide.LOG_SCALE_PER_ZOOM * (zoom - 128)));
 			case "getViewportWidth": return CENTER_X * 2;
 			case "getViewportHeight": return CENTER_Y * 2;
 			case "getMouseCanvasPosition": return new Point(mouseX, mouseY);
@@ -135,6 +140,21 @@ class FakeClient
 			default: return null;
 		}
 	});
+
+	/** Someone standing this far from the player. North is yaw 0 and west is 4096. */
+	NPC npcAt(int east, int north, Actor target)
+	{
+		return proxy(NPC.class, (name, args) ->
+		{
+			switch (name)
+			{
+				case "getLocalLocation": return new LocalPoint(6400 + east, 6400 + north, -1);
+				case "getInteracting": return target;
+				case "getLogicalHeight": return 240;
+				default: return null;
+			}
+		});
+	}
 
 	/** What the scroll wheel and the game's own zoom script do: move the zoom, up to its limit. */
 	void zoomTo(int wanted)
@@ -173,6 +193,11 @@ class FakeClient
 	static Widget visibleWidget()
 	{
 		return proxy(Widget.class, (name, args) -> name.equals("getOnKeyListener") ? new Object[0] : null);
+	}
+
+	static Widget widgetAt(Rectangle bounds)
+	{
+		return proxy(Widget.class, (name, args) -> name.equals("getBounds") ? bounds : null);
 	}
 
 	static Widget hiddenWidget()

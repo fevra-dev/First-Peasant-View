@@ -6,19 +6,24 @@ final class Glide
 	/** Fitted in the client: docs/superpowers/specs/2026-12-28-eye-view-home-evidence/run.sh */
 	static final double LOG_SCALE_PER_ZOOM = 0.00271;
 	private static final double NANOS_PER_MS = 1_000_000.0;
+	private static final double NO_WAY_LEFT = 0.001;
 
 	private final Framing orbit;
 	private final Framing eye;
 	private final double targetUnits;
 	private final int inMs;
 	private final int outMs;
-	private boolean outward;
+	private double orbitPitch;
+	private double eyePitch;
+	private volatile boolean outward;
 	private long startNanos;
 
 	Glide(Framing orbit, Framing eye, double targetUnits, int inMs, int outMs, boolean outward, long nowNanos)
 	{
 		this.orbit = orbit;
 		this.eye = eye;
+		this.orbitPitch = orbit.pitch;
+		this.eyePitch = eye.pitch;
 		this.targetUnits = targetUnits;
 		this.inMs = inMs;
 		this.outMs = outMs;
@@ -62,7 +67,15 @@ final class Glide
 
 	int pitch(long nowNanos)
 	{
-		return (int) Math.round(between(orbit.pitch, eye.pitch, progress(nowNanos)));
+		return (int) Math.round(between(orbitPitch, eyePitch, progress(nowNanos)));
+	}
+
+	/** The rest of the way in tilts evenly from where the player steered to, whatever the way out had in mind. */
+	void tiltFrom(int pitchNow, int pitchInTheEyes, long nowNanos)
+	{
+		double wayLeft = 1 - progress(nowNanos);
+		eyePitch = pitchInTheEyes;
+		orbitPitch = wayLeft < NO_WAY_LEFT ? pitchNow : eyePitch + (pitchNow - eyePitch) / wayLeft;
 	}
 
 	private double logSize(Framing framing)

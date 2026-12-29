@@ -2,6 +2,7 @@ package com.firstperson;
 
 import javax.inject.Inject;
 import net.runelite.api.Client;
+import net.runelite.api.NPC;
 import net.runelite.api.Player;
 import net.runelite.api.Renderable;
 import net.runelite.client.callback.RenderCallback;
@@ -120,6 +121,11 @@ class FirstPersonRenderCallback implements RenderCallback
 
 	private boolean shouldDraw(Renderable renderable)
 	{
+		if (renderable instanceof NPC && plugin.isBehindTheEyes((NPC) renderable))
+		{
+			return false;
+		}
+
 		// ui distinguishes 2D overhead elements (nameplate, hitpoints bar)
 		// from the 3D model itself. Deliberately not distinguished here,
 		// same outcome either way: there's no strong reason to want your
@@ -134,7 +140,7 @@ class FirstPersonRenderCallback implements RenderCallback
 			plugin.isActive(),
 			config.hideOwnModel(),
 			isLocalPlayerRenderable,
-			plugin.getCameraState() == CameraStateMachine.CamState.EYE
+			plugin.getCameraState() == CameraStateMachine.CamState.EYE || plugin.isReaching()
 		);
 	}
 
@@ -153,17 +159,17 @@ class FirstPersonRenderCallback implements RenderCallback
 	 * accepted trade, documented here so it reads as a decision.
 	 */
 	static boolean shouldDraw(boolean pluginActive, boolean hideOwnModelEnabled,
-		boolean isLocalPlayerRenderable, boolean eyeState)
+		boolean isLocalPlayerRenderable, boolean inTheWay)
 	{
 		if (!pluginActive || !isLocalPlayerRenderable)
 		{
 			return true;
 		}
-		if (eyeState)
+		if (inTheWay)
 		{
-			// Camera at the eyes (Phase 1b EYE state): the own model
-			// MUST be hidden or the player is looking at the inside of
-			// their own head. Forced, not config-gated (spec HUD).
+			// At the eyes the player would look at the inside of their own
+			// head, and in a reach they would stand in front of the target.
+			// Forced, not config-gated.
 			return false;
 		}
 		return !hideOwnModelEnabled;

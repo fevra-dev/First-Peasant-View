@@ -52,7 +52,7 @@ class FirstPersonOverlay extends Overlay
 			renderCrosshair(graphics);
 		}
 
-		if (config.showLookRadius() && plugin.getLookHandler().isLookHeld())
+		if (config.showLookRadius() && plugin.getLookHandler().isCursorSteering())
 		{
 			renderLookRadius(graphics);
 		}

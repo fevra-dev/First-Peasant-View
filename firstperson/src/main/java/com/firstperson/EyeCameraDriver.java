@@ -151,6 +151,12 @@ class EyeCameraDriver
 		orbitFocus = new double[] {0, orbitFocus[1], 0};
 	}
 
+	/** How far above the ground the normal camera was looking. */
+	double focusHeight()
+	{
+		return -orbitFocus[1];
+	}
+
 	private int groundHeight(LocalPoint lp)
 	{
 		return Perspective.getTileHeight(client, lp, client.getTopLevelWorldView().getPlane());

@@ -5,7 +5,7 @@ import javax.inject.Inject;
 import net.runelite.client.input.MouseAdapter;
 
 /**
- * Two jobs, both passive (nothing is ever synthesized):
+ * Three jobs, all passive (nothing is ever synthesized):
  * 1. Click-drop: a left-press on the game scene while in EYE requests
  *    the EYE -> ORBIT transition; that press is consumed — "the click
  *    is spent on the transition" (spec).
@@ -14,6 +14,8 @@ import net.runelite.client.input.MouseAdapter;
  *    left-presses are consumed to prevent the structurally-guaranteed
  *    misclick against a projection in flight. Config
  *    guardTransitionClicks gates this half.
+ * 3. Glide out: a scene press on the way out of eye view is consumed, so
+ *    an early attack click cannot turn into a walk.
  *
  * AWT thread: this class only reads state the plugin exposes through
  * volatile-backed accessors and flags a pending transition; the
@@ -47,6 +49,11 @@ class FirstPersonMouseHandler extends MouseAdapter
 		// (eighth-session request).
 		if (plugin.isPointOverMinimap(e.getX(), e.getY()))
 		{
+			return e;
+		}
+		if (plugin.isGlidingOutForInput())
+		{
+			e.consume();
 			return e;
 		}
 		if (plugin.isEyeStateForInput() && config.autoDropOnClick())

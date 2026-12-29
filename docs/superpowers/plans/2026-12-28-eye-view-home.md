@@ -372,7 +372,7 @@ boolean isGlidingOutForInput();
 // FirstPersonLookHandler: void setReachLook(boolean on);   separate from setLookHeld; either one steers
 ```
 
-- [ ] **Step 1:** Write the failing `ReachFramingTest`, eye zoom 128 at scale 472, pitch 400, focus height 85 (±1 each):
+- [x] **Step 1:** Write the failing `ReachFramingTest`, eye zoom 128 at scale 472, pitch 400, focus height 85 (±1 each):
 
 | Viewport height | Target units | Target height | Zoom | Limited by |
 |---|---|---|---|---|
@@ -381,7 +381,7 @@ boolean isGlidingOutForInput();
 | 600 | 300 | 400 | 321 | head fits |
 | 1200 | 1200 | 240 | 322 | same size |
 
-- [ ] **Step 2:** Implement it, clamped to 128 to 896. `o` is `orbitDistance(pitch)`, `t` the pitch in radians, `a = targetHeight - focusHeight`:
+- [x] **Step 2:** Implement it, clamped to 128 to 896. `o` is `orbitDistance(pitch)`, `t` the pitch in radians, `a = targetHeight - focusHeight`:
 
 ```java
 double sameSize = eyeZoom + Math.log((targetUnits + o) / (targetUnits + LEAN_BACK_UNITS)) / LOG_SCALE_PER_ZOOM;
@@ -390,7 +390,7 @@ double headDepth = o + targetUnits * cos(t) - a * sin(t);
 double headFits = eyeZoom + Math.log(0.8 * viewportHeight / 2 * headDepth / Math.max(1, headUp) / eyeScale) / LOG_SCALE_PER_ZOOM;
 ```
 
-- [ ] **Step 3:** Write the failing flow tests, all starting in eye view:
+- [x] **Step 3:** Write the failing flow tests, all starting in eye view:
   - `holdThenReleaseReturnsToTheEyes`: press, 200 ms: ORBIT, mode 0, pitch at least 400. Release at 600 ms, 250 ms later: at the eye.
   - `tapStaysOutAtYourOwnZoom`: release at 100 ms. 150 ms after arriving, zoom and tilt are those saved on entry. When entry was from OFF
     they are the plugin's normal camera (Closeness if *Lock zoom*, else the captured zoom; pitch 300 if *Relax pitch*, else 1024).
@@ -408,12 +408,27 @@ double headFits = eyeZoom + Math.log(0.8 * viewportHeight / 2 * headDepth / Math
   - `holdingReachesWithTextInTheChatLine`: in EYE, 300 ms after the press the glide out starts; released sooner, the view does not change. The first
     press goes to the game, repeats do not.
   - `ownModelIsHiddenWhileReaching`: hidden in the glides and held reach whatever *Hide own model* says; after a tap the setting decides.
-- [ ] **Step 4:** Implement. The target is `getInteracting()`, at least 100 units away; without one use 200 units and height 240. Focus height
+- [x] **Step 4:** Implement. The target is `getInteracting()`, at least 100 units away; without one use 200 units and height 240. Focus height
   comes from the focal point captured on entry. The glide out goes from the current eye framing to pitch `max(400, eye pitch)` and the reach
   zoom, then submits `TOGGLE_EYE`. The ease after a tap is a `Glide` with equal `cameraUnits` lasting 150 ms, or none when *Glide* is Off,
   followed by the existing `applyOrbitZoom`. Save the player's own framing only on entry from OFF or from ORBIT with no reach or ease running.
   `highestLook()` returns 400 during a reach. Our key listener treats `focusLost` as a release.
-- [ ] **Step 5:** Run the checks; commit `feat: hold the eye view key to reach out and click`.
+- [x] **Step 5:** Run the checks; commit `feat: hold the eye view key to reach out and click`.
+
+**Decided while building:**
+- `isReaching()` ends when the glide back starts, not when you are in the eyes. The glide back is an ordinary entry to eye view, and nothing
+  needs to tell the two apart.
+- Any press that leads out of eye view is a reach, also one that turns a glide in around. That one goes back to the camera the glide came from.
+- The cursor steers from the press on, as in the spike, so it can end the tilt on the way out. The tilt is then still raised to what the reach
+  needs, 400, and never lowered.
+- Turning round on the way out glides back to the remembered look height, from wherever the player steered to. Without this, a quick second press
+  saved the reach's tilt as the look height.
+- *Guard clicks after view switch* still covers the ease after a tap, because the zoom is moving. A held reach is exempt.
+- Letting go when eye view cannot be entered (loading, for example) eases to the player's own camera instead.
+- A boat, a cutscene, a logout, a hop or an error while the camera is already out ends the reach at once, at the player's own zoom.
+- **For Task 8:** the mouse handler cannot tell the scene from the interface, so during the glide out it also swallows clicks on the inventory,
+  for up to 240 ms. ADR-0003 rule 5 lets those through. `onMenuOptionClicked` can tell them apart, so let it take over and remove the mouse check.
+- **For Task 6:** the tilt is only raised to 400 on the way out. A reach that started by turning a glide in around can stay nearer level than that.
 
 ---
 

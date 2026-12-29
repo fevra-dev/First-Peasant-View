@@ -96,6 +96,7 @@ class FirstPersonLookHandler implements Runnable, KeyListener
 	private final FirstPersonConfig config;
 
 	private boolean lookHeld;
+	private boolean reachLook;
 	private int lastOffsetX;
 	private int lastOffsetY;
 	private long lastFrameNanos;
@@ -113,7 +114,22 @@ class FirstPersonLookHandler implements Runnable, KeyListener
 	void setLookHeld(boolean held)
 	{
 		lookHeld = held;
-		if (!held)
+		cursorSteeringChanged();
+	}
+
+	/** Steering while the eye view key is held, apart from the look key so that neither switches the other off. */
+	void setReachLook(boolean on)
+	{
+		if (reachLook != on)
+		{
+			reachLook = on;
+			cursorSteeringChanged();
+		}
+	}
+
+	private void cursorSteeringChanged()
+	{
+		if (!isCursorSteering())
 		{
 			lastOffsetX = 0;
 			lastOffsetY = 0;
@@ -130,9 +146,14 @@ class FirstPersonLookHandler implements Runnable, KeyListener
 		return lookHeld;
 	}
 
+	boolean isCursorSteering()
+	{
+		return lookHeld || reachLook;
+	}
+
 	boolean isSteering()
 	{
-		return lookHeld || arrowsActive();
+		return isCursorSteering() || arrowsActive();
 	}
 
 	private boolean arrowsActive()
@@ -195,7 +216,7 @@ class FirstPersonLookHandler implements Runnable, KeyListener
 		{
 			driveArrows(deltaSeconds);
 		}
-		if (!lookHeld)
+		if (!isCursorSteering())
 		{
 			return;
 		}
