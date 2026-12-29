@@ -106,6 +106,9 @@ Built 2026-12-28, except the Semgrep rule in the last row.
 Two readings need the real client, because the tests supply them: that `MESLAYERMODE` is 0 in an ordinary dialogue, and above 0 in an amount box. If
 the first is wrong the key stays blocked, as today; if the second is wrong an amount box loses a `` ` ``.
 
+Both held in the real client on 2026-12-28 `[operator]`: the key changed the view in dialogues and in a numbered menu, and did nothing in Withdraw-X.
+The PIN pad and a cutscene have not been tried there.
+
 ## Output Schema Impact
 
 **Schema Change Type:** none
