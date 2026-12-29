@@ -26,16 +26,20 @@ public interface FirstPersonConfig extends Config
 	enum DamageLook
 	{
 		OFF,
-		NUMBER,
-		SPLAT,
-		EDGES,
-		RING,
 		ENSO,
 		RIPPLE,
 		SEAL,
-		DIAL,
 		DOT,
-		LINE
+		LINE,
+		SPLAT,
+		NUMBER
+	}
+
+	enum DamagePosition
+	{
+		CENTER,
+		BELOW,
+		BOTTOM
 	}
 
 	@ConfigSection(
@@ -377,13 +381,25 @@ public interface FirstPersonConfig extends Config
 	@ConfigItem(
 		keyName = "damageLook",
 		name = "Damage taken",
-		description = "Number and Splat: at the bottom. Edges: the screen turns red at the sides.<br>The others: around the crosshair, for the latest hit",
+		description = "How you see the hits you take. Red is damage, blue is a block",
 		section = onScreen,
 		position = 2
 	)
 	default DamageLook damageLook()
 	{
-		return DamageLook.RING;
+		return DamageLook.ENSO;
+	}
+
+	@ConfigItem(
+		keyName = "damagePosition",
+		name = "Damage position",
+		description = "Center: on the crosshair. Below: just under it.<br>Bottom: at the bottom of the screen",
+		section = onScreen,
+		position = 3
+	)
+	default DamagePosition damagePosition()
+	{
+		return DamagePosition.CENTER;
 	}
 
 	@ConfigItem(
@@ -391,7 +407,7 @@ public interface FirstPersonConfig extends Config
 		name = "Hide your character",
 		description = "Only on your screen. Always hidden in eye view",
 		section = onScreen,
-		position = 3
+		position = 4
 	)
 	default boolean hideOwnModel()
 	{

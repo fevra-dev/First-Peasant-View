@@ -410,14 +410,14 @@ public class FirstPersonPlugin extends Plugin
 		eyeFrameFailed = true;
 	}
 
-	long nowForKeysMs()
+	long clockMs()
 	{
 		return nanoClock.getAsLong() / 1_000_000;
 	}
 
 	private void handleEyeKey(long nowMs)
 	{
-		if (eyeKey.takePress() || eyeKey.takeHeldPress(nowForKeysMs()))
+		if (eyeKey.takePress() || eyeKey.takeHeldPress(clockMs()))
 		{
 			eyeKeyPressed(nowMs);
 		}
@@ -426,7 +426,7 @@ public class FirstPersonPlugin extends Plugin
 		{
 			letGo(release, nowMs);
 		}
-		if (reach == Reach.HELD && eyeKey.isHold(nowForKeysMs()))
+		if (reach == Reach.HELD && eyeKey.isHold(clockMs()))
 		{
 			lookHandler.setReachLook(true);
 		}
@@ -1714,7 +1714,7 @@ public class FirstPersonPlugin extends Plugin
 
 		long nowMs = System.currentTimeMillis();
 		closeUp.hit();
-		damageTaken.add(event.getHitsplat().getHitsplatType(), event.getHitsplat().getAmount(), nowMs);
+		damageTaken.add(event.getHitsplat().getHitsplatType(), event.getHitsplat().getAmount(), clockMs());
 
 		if (config.combatView() != FirstPersonConfig.CombatView.STAY)
 		{

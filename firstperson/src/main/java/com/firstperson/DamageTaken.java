@@ -1,10 +1,8 @@
 package com.firstperson;
 
 import com.firstperson.FirstPersonConfig.DamageLook;
-import java.awt.AlphaComposite;
+import com.firstperson.FirstPersonConfig.DamagePosition;
 import java.awt.Color;
-import java.awt.Composite;
-import java.awt.FontMetrics;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
 import java.awt.image.BufferedImage;
@@ -12,8 +10,6 @@ import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.function.IntFunction;
 import net.runelite.api.HitsplatID;
-import net.runelite.api.gameval.SpriteID;
-import net.runelite.client.ui.FontManager;
 
 /** Shows the hits you take, which the game draws above a head that is out of view in first person. Client thread only. */
 class DamageTaken
@@ -25,13 +21,9 @@ class DamageTaken
 	private static final int RISE = 26;
 	private static final int NUMBER_SPACING = 18;
 	private static final int SPLAT_SPACING = 26;
-	private static final double EDGE_SHARE_OF_HEIGHT = 0.14;
-	private static final double EDGE_FAINTEST = 0.2;
-	private static final double EDGE_STRONGEST = 0.6;
 
 	private final Deque<Hit> hits = new ArrayDeque<>();
 	private final IntFunction<BufferedImage> gameImages;
-	private BufferedImage edges;
 
 	DamageTaken(IntFunction<BufferedImage> gameImages)
 	{
@@ -67,129 +59,66 @@ class DamageTaken
 		}
 	}
 
-	void draw(Graphics2D graphics, Rectangle view, DamageLook look, int hitpoints, long nowMs)
+	void draw(Graphics2D graphics, Rectangle view, DamageLook look, DamagePosition position, int hitpoints, long nowMs)
 	{
-		hits.removeIf(hit -> nowMs - hit.atMs >= LIFE_MS);
-		if (hits.isEmpty())
+		if (look == DamageLook.OFF || !isShowing(nowMs))
 		{
 			return;
 		}
-		switch (look)
-		{
-			case NUMBER:
-				drawStack(graphics, view, false, nowMs);
-				break;
-			case SPLAT:
-				drawStack(graphics, view, true, nowMs);
-				break;
-			case EDGES:
-				drawEdges(graphics, view, hitpoints, nowMs);
-				break;
-			case OFF:
-				break;
-			default:
-				HitAroundCrosshair.draw(graphics, view.x + view.width / 2, view.y + view.height / 2, look, hits.getFirst(), hitpoints, nowMs);
-		}
-	}
-
-	private void drawStack(Graphics2D graphics, Rectangle view, boolean asSplats, long nowMs)
-	{
 		int x = view.x + view.width / 2;
-		int bottom = view.y + view.height - BOTTOM_MARGIN;
-		int above = 0;
+		int y = middleOf(look, position, view);
+		int nth = 0;
 		for (Hit hit : hits)
 		{
-			int y = bottom - (int) Math.round(RISE * hit.age(nowMs));
-			BufferedImage splat = asSplats ? gameImages.apply(hit.isBlock() ? SpriteID.Hitmark.HITSPLAT_BLUE_MISS : SpriteID.Hitmark._1) : null;
-			if (splat == null)
+			new HitMark(graphics, x, y + offset(look, position, nth, hit.age(nowMs)), hit, position == DamagePosition.CENTER, hitpoints, nowMs)
+				.draw(look, gameImages);
+			nth++;
+			if (!isStacked(look))
 			{
-				drawNumber(graphics, hit, x, y - above * NUMBER_SPACING, hit.color(), hit.opacity(nowMs));
+				return;
 			}
-			else
-			{
-				drawSplat(graphics, splat, hit, x, y - above * SPLAT_SPACING, hit.opacity(nowMs));
-			}
-			above++;
 		}
 	}
 
-	private static void drawSplat(Graphics2D graphics, BufferedImage splat, Hit hit, int x, int y, double opacity)
+	boolean coversCrosshair(DamageLook look, DamagePosition position, long nowMs)
 	{
-		Composite before = graphics.getComposite();
-		graphics.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, (float) opacity));
-		graphics.drawImage(splat, x - splat.getWidth() / 2, y - splat.getHeight() / 2, null);
-		graphics.setComposite(before);
-		graphics.setFont(FontManager.getRunescapeSmallFont());
-		drawNumber(graphics, hit, x, y + graphics.getFontMetrics().getAscent() / 2, Color.WHITE, opacity, graphics.getFontMetrics());
+		return position == DamagePosition.CENTER && look != DamageLook.OFF && !HitMark.leavesItsMiddleFree(look) && isShowing(nowMs);
 	}
 
-	static void drawNumber(Graphics2D graphics, Hit hit, int x, int y, Color color, double opacity)
+	private boolean isShowing(long nowMs)
 	{
-		graphics.setFont(FontManager.getRunescapeBoldFont());
-		drawNumber(graphics, hit, x, y, color, opacity, graphics.getFontMetrics());
+		hits.removeIf(hit -> nowMs - hit.atMs >= LIFE_MS);
+		return !hits.isEmpty();
 	}
 
-	private static void drawNumber(Graphics2D graphics, Hit hit, int x, int y, Color color, double opacity, FontMetrics font)
+	private static int middleOf(DamageLook look, DamagePosition position, Rectangle view)
 	{
-		String text = Integer.toString(hit.amount);
-		int left = x - font.stringWidth(text) / 2;
-		graphics.setColor(Palette.withAlpha(Palette.WARM_BLACK, (int) (opacity * 153)));
-		graphics.drawString(text, left + 1, y + 1);
-		graphics.setColor(Palette.withAlpha(color, (int) (opacity * 255)));
-		graphics.drawString(text, left, y);
-	}
-
-	private void drawEdges(Graphics2D graphics, Rectangle view, int hitpoints, long nowMs)
-	{
-		double strongest = 0;
-		for (Hit hit : hits)
+		int crosshair = view.y + view.height / 2;
+		switch (position)
 		{
-			strongest = Math.max(strongest, edgeStrength(hit, hitpoints) * hit.opacity(nowMs));
+			case BELOW:
+				return crosshair + HitMark.GAP_BELOW_CROSSHAIR + HitMark.halfHeight(look);
+			case BOTTOM:
+				return view.y + view.height - BOTTOM_MARGIN;
+			default:
+				return crosshair;
 		}
-		if (edges == null || edges.getWidth() != view.width || edges.getHeight() != view.height)
+	}
+
+	private static boolean isStacked(DamageLook look)
+	{
+		return look == DamageLook.NUMBER || look == DamageLook.SPLAT;
+	}
+
+	/** At the bottom hits rise and pile up. Near the crosshair they stand still and pile down, away from it. */
+	private static int offset(DamageLook look, DamagePosition position, int nth, double age)
+	{
+		if (!isStacked(look))
 		{
-			edges = paintEdges(view.width, view.height);
+			return 0;
 		}
-		int depth = edgeDepth(view.height);
-		Composite before = graphics.getComposite();
-		graphics.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, (float) strongest));
-		copyEdges(graphics, view, 0, 0, view.width, depth);
-		copyEdges(graphics, view, 0, view.height - depth, view.width, view.height);
-		copyEdges(graphics, view, 0, depth, depth, view.height - depth);
-		copyEdges(graphics, view, view.width - depth, depth, view.width, view.height - depth);
-		graphics.setComposite(before);
-	}
-
-	private static double edgeStrength(Hit hit, int hitpoints)
-	{
-		return hit.isBlock() ? 0 : EDGE_FAINTEST + (EDGE_STRONGEST - EDGE_FAINTEST) * hit.share(hitpoints);
-	}
-
-	private void copyEdges(Graphics2D graphics, Rectangle view, int left, int top, int right, int bottom)
-	{
-		graphics.drawImage(edges, view.x + left, view.y + top, view.x + right, view.y + bottom, left, top, right, bottom, null);
-	}
-
-	/** Painted once and then faded: painting it every frame took 6 ms, copying it takes less than one. */
-	private static BufferedImage paintEdges(int width, int height)
-	{
-		BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB_PRE);
-		Graphics2D graphics = image.createGraphics();
-		graphics.setComposite(AlphaComposite.Src);
-		int depth = edgeDepth(height);
-		for (int inset = 0; inset <= depth; inset++)
-		{
-			double nearness = 1 - inset / (double) depth;
-			graphics.setColor(Palette.withAlpha(Palette.SIGNAL_RED, (int) (255 * nearness * nearness)));
-			graphics.fillRect(inset, inset, width - 2 * inset, height - 2 * inset);
-		}
-		graphics.dispose();
-		return image;
-	}
-
-	private static int edgeDepth(int height)
-	{
-		return (int) (height * EDGE_SHARE_OF_HEIGHT);
+		int pile = nth * (look == DamageLook.SPLAT ? SPLAT_SPACING : NUMBER_SPACING);
+		return position == DamagePosition.BOTTOM ? -pile - (int) Math.round(RISE * age) : pile;
 	}
 
 	static final class Hit
@@ -203,6 +132,11 @@ class DamageTaken
 		{
 			this.amount = amount;
 			this.atMs = atMs;
+		}
+
+		String text()
+		{
+			return Integer.toString(amount);
 		}
 
 		boolean isBlock()

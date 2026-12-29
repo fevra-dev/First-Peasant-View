@@ -480,12 +480,33 @@ public class EyeViewFlowTest
 	public void aHitIsShownInTheLookYouPicked() throws Exception
 	{
 		PluginRig rig = in(EYE);
+		rig.set("firstperson", "damagePosition", FirstPersonConfig.DamagePosition.BOTTOM);
 		rig.set("firstperson", "damageLook", FirstPersonConfig.DamageLook.OFF);
 		int without = rig.pixelsDrawnOverTheGame();
 		attacks(rig).get(1).run();
 		assertEquals("Off", without, rig.pixelsDrawnOverTheGame());
 		rig.set("firstperson", "damageLook", FirstPersonConfig.DamageLook.NUMBER);
 		assertTrue("Number", rig.pixelsDrawnOverTheGame() > without);
+	}
+
+	@Test
+	public void aHitOnTheCrosshairTakesItsPlaceForAMoment() throws Exception
+	{
+		PluginRig rig = in(EYE);
+		rig.set("firstperson", "damageLook", FirstPersonConfig.DamageLook.SEAL);
+		attacks(rig).get(1).run();
+		assertEquals("center", 0, crosshairPixels(rig));
+		rig.set("firstperson", "damagePosition", FirstPersonConfig.DamagePosition.BELOW);
+		assertTrue("below", crosshairPixels(rig) > 0);
+	}
+
+	private static int crosshairPixels(PluginRig rig)
+	{
+		int with = rig.pixelsDrawnOverTheGame();
+		rig.set("firstperson", "showCrosshair", false);
+		int without = rig.pixelsDrawnOverTheGame();
+		rig.set("firstperson", "showCrosshair", true);
+		return with - without;
 	}
 
 	@Test

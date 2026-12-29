@@ -40,7 +40,8 @@ class FirstPersonOverlay extends Overlay
 			return null;
 		}
 
-		if (config.showCrosshair())
+		long nowMs = plugin.clockMs();
+		if (config.showCrosshair() && !plugin.getDamageTaken().coversCrosshair(config.damageLook(), config.damagePosition(), nowMs))
 		{
 			renderCrosshair(graphics);
 		}
@@ -56,7 +57,7 @@ class FirstPersonOverlay extends Overlay
 		}
 
 		Rectangle view = new Rectangle(client.getViewportXOffset(), client.getViewportYOffset(), client.getViewportWidth(), client.getViewportHeight());
-		plugin.getDamageTaken().draw(graphics, view, config.damageLook(), client.getRealSkillLevel(Skill.HITPOINTS), System.currentTimeMillis());
+		plugin.getDamageTaken().draw(graphics, view, config.damageLook(), config.damagePosition(), client.getRealSkillLevel(Skill.HITPOINTS), nowMs);
 
 		return null;
 	}

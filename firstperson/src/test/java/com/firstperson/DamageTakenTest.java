@@ -5,6 +5,7 @@ import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertTrue;
 
 import com.firstperson.FirstPersonConfig.DamageLook;
+import com.firstperson.FirstPersonConfig.DamagePosition;
 import java.awt.AlphaComposite;
 import java.awt.Color;
 import java.awt.Graphics2D;
@@ -24,7 +25,9 @@ public class DamageTakenTest
 	private static final int MIDDLE_X = VIEW.x + VIEW.width / 2;
 	private static final int MIDDLE_Y = VIEW.y + VIEW.height / 2;
 	private static final int HITPOINTS = 80;
-	private static final Set<DamageLook> AROUND_THE_CROSSHAIR = EnumSet.range(DamageLook.RING, DamageLook.LINE);
+	private static final Rectangle CROSSHAIR = new Rectangle(MIDDLE_X - 8, MIDDLE_Y - 8, 16, 16);
+	private static final Set<DamageLook> LOOKS = EnumSet.complementOf(EnumSet.of(DamageLook.OFF));
+	private static final Set<DamageLook> AROUND_THE_CROSSHAIR = EnumSet.of(DamageLook.ENSO, DamageLook.RIPPLE, DamageLook.LINE);
 	private static final Color GAME_RED = new Color(200, 0, 1);
 	private static final Color GAME_BLUE = new Color(0, 1, 200);
 
@@ -37,27 +40,13 @@ public class DamageTakenTest
 	{
 		for (DamageLook look : DamageLook.values())
 		{
-			damage.add(HitsplatID.DAMAGE_ME, 9, 1000);
-			assertEquals(look + " during", look != DamageLook.OFF, isAnythingDrawn(draw(look, 1150)));
-			assertEquals(look + " after", false, isAnythingDrawn(draw(look, 1000 + DamageTaken.LIFE_MS)));
+			for (DamagePosition position : DamagePosition.values())
+			{
+				damage.add(HitsplatID.DAMAGE_ME, 9, 1000);
+				assertEquals(look + " during", look != DamageLook.OFF, isAnythingDrawn(draw(damage, look, position, 1150)));
+				assertEquals(look + " after", false, isAnythingDrawn(draw(damage, look, position, 1000 + DamageTaken.LIFE_MS)));
+			}
 		}
-	}
-
-	@Test
-	public void edgesAreStrongerForABiggerHitAndNeverHideTheGame()
-	{
-		assertEquals("a block", 0, edgeStrength(0));
-		assertTrue("a small hit shows", edgeStrength(1) > 30);
-		assertTrue("a big hit shows more", edgeStrength(30) > edgeStrength(5) + 20);
-		assertTrue("you can still see through the biggest", edgeStrength(500) < 160);
-	}
-
-	@Test
-	public void edgesLeaveTheMiddleAlone()
-	{
-		damage.add(HitsplatID.DAMAGE_ME, 60, 1000);
-		BufferedImage image = draw(DamageLook.EDGES, 1100);
-		assertTrue(isEmpty(image, new Rectangle(MIDDLE_X - 200, MIDDLE_Y - 120, 400, 240)));
 	}
 
 	@Test
@@ -76,7 +65,7 @@ public class DamageTakenTest
 				Graphics2D faded = (Graphics2D) graphics.create();
 				faded.setComposite(AlphaComposite.SrcOver.derive(0.5f));
 				onePicture = Math.min(onePicture, nanosFor(() -> faded.drawImage(picture, 0, 0, null)));
-				fastest = Math.min(fastest, nanosFor(() -> damage.draw(graphics, fullScreen, look, HITPOINTS, 1100)));
+				fastest = Math.min(fastest, nanosFor(() -> damage.draw(graphics, fullScreen, look, DamagePosition.CENTER, HITPOINTS, 1100)));
 			}
 			assertTrue(look + " took " + fastest + " ns, a full-screen picture " + onePicture, fastest < 4 * onePicture);
 		}
@@ -90,37 +79,89 @@ public class DamageTakenTest
 	}
 
 	@Test
-	public void edgesDoNotAddUp()
+	public void inTheCenterALookIsAroundTheCrosshairOrTakesItsPlace()
 	{
-		damage.add(HitsplatID.DAMAGE_ME, 20, 1000);
-		int one = alpha(draw(DamageLook.EDGES, 1100), VIEW.x, MIDDLE_Y);
-		damage.add(HitsplatID.DAMAGE_ME, 20, 1000);
-		assertEquals(one, alpha(draw(DamageLook.EDGES, 1100), VIEW.x, MIDDLE_Y));
+		everyMoment(DamagePosition.CENTER, (look, image, when) ->
+		{
+			assertInside(when, image, new Rectangle(MIDDLE_X - 75, MIDDLE_Y - 75, 150, 150));
+			assertEquals(when, AROUND_THE_CROSSHAIR.contains(look), isEmpty(image, CROSSHAIR));
+		});
 	}
 
 	@Test
-	public void looksAroundTheCrosshairLeaveItFreeAndStayNearIt()
+	public void belowTheCrosshairEveryLookLeavesItFree()
 	{
-		for (DamageLook look : AROUND_THE_CROSSHAIR)
+		everyMoment(DamagePosition.BELOW, (look, image, when) ->
+			assertInside(when, image, new Rectangle(MIDDLE_X - 75, MIDDLE_Y + 12, 150, 120)));
+	}
+
+	@Test
+	public void atTheBottomEveryLookIsAtTheBottom()
+	{
+		everyMoment(DamagePosition.BOTTOM, (look, image, when) ->
+			assertInside(when, image, new Rectangle(MIDDLE_X - 75, VIEW.y + VIEW.height - 130, 150, 130)));
+	}
+
+	@Test
+	public void onlyALookThatTakesTheCrosshairsPlaceCoversIt()
+	{
+		for (DamageLook look : DamageLook.values())
 		{
-			for (int amount : new int[]{0, 1, 9, 99})
+			for (DamagePosition position : DamagePosition.values())
 			{
-				for (long age = 0; age < DamageTaken.LIFE_MS; age += 50)
-				{
-					BufferedImage image = drawFresh(look, amount, age);
-					String when = look + " " + amount + " after " + age;
-					assertTrue(when, isEmpty(image, new Rectangle(MIDDLE_X - 8, MIDDLE_Y - 8, 16, 16)));
-					int all = drawnPixels(image);
-					assertEquals(when, all, drawnPixels(image.getSubimage(MIDDLE_X - 75, MIDDLE_Y - 75, 150, 150)));
-				}
+				DamageTaken fresh = new DamageTaken(id -> null);
+				assertEquals("no hit", false, fresh.coversCrosshair(look, position, 1000));
+				fresh.add(HitsplatID.DAMAGE_ME, 9, 1000);
+				boolean drawnOnIt = !isEmpty(draw(fresh, look, position, 1100), CROSSHAIR);
+				assertEquals(look + " " + position, drawnOnIt, fresh.coversCrosshair(look, position, 1100));
+				assertEquals("gone", false, fresh.coversCrosshair(look, position, 1000 + DamageTaken.LIFE_MS));
 			}
 		}
 	}
 
 	@Test
+	public void theNumberIsInTheMiddle()
+	{
+		for (DamageLook look : List.of(DamageLook.DOT, DamageLook.SEAL))
+		{
+			int paper = pixelsWhere(drawFresh(look, 12, 200).getSubimage(MIDDLE_X - 9, MIDDLE_Y - 9, 18, 18), DamageTakenTest::isPaper);
+			assertTrue(look + " " + paper, paper > 20);
+		}
+		int belowMiddle = MIDDLE_Y + HitMark.GAP_BELOW_CROSSHAIR + 38;
+		BufferedImage enso = draw(freshHit(12), DamageLook.ENSO, DamagePosition.BELOW, 1200);
+		assertTrue("inside the open circle", reddish(enso.getSubimage(MIDDLE_X - 9, belowMiddle - 9, 18, 18)) > 20);
+	}
+
+	private interface Look
+	{
+		void check(DamageLook look, BufferedImage image, String when);
+	}
+
+	private static void everyMoment(DamagePosition position, Look check)
+	{
+		for (DamageLook look : LOOKS)
+		{
+			for (int amount : new int[]{0, 1, 9, 99})
+			{
+				for (long age = 0; age < DamageTaken.LIFE_MS - 100; age += 50)
+				{
+					check.check(look, draw(freshHit(amount), look, position, 1000 + age), look + " " + amount + " after " + age);
+				}
+			}
+		}
+	}
+
+	private static void assertInside(String when, BufferedImage image, Rectangle area)
+	{
+		int all = drawnPixels(image);
+		assertTrue(when + ": drawn", all > 0);
+		assertEquals(when + ": inside", all, drawnPixels(image.getSubimage(area.x, area.y, area.width, area.height)));
+	}
+
+	@Test
 	public void redIsDamageAndBlueIsABlock()
 	{
-		for (DamageLook look : AROUND_THE_CROSSHAIR)
+		for (DamageLook look : LOOKS)
 		{
 			assertTrue(look + " hit", reddish(drawFresh(look, 9, 200)) > 0);
 			assertEquals(look + " hit", 0, bluish(drawFresh(look, 9, 200)));
@@ -132,7 +173,7 @@ public class DamageTakenTest
 	@Test
 	public void aBiggerHitShowsMore()
 	{
-		for (DamageLook look : List.of(DamageLook.ENSO, DamageLook.RIPPLE, DamageLook.DIAL, DamageLook.DOT, DamageLook.LINE))
+		for (DamageLook look : List.of(DamageLook.ENSO, DamageLook.RIPPLE, DamageLook.DOT, DamageLook.LINE))
 		{
 			int small = reddish(drawFresh(look, 2, 400));
 			int middling = reddish(drawFresh(look, 20, 400));
@@ -179,30 +220,36 @@ public class DamageTakenTest
 	@Test
 	public void twoHitsAtOnceAreBothReadable()
 	{
-		damage.add(HitsplatID.DAMAGE_ME, 9, 1000);
-		int one = drawnPixels(draw(DamageLook.NUMBER, 1100));
-		damage.add(HitsplatID.DAMAGE_ME, 9, 1000);
-		assertEquals(2 * one, drawnPixels(draw(DamageLook.NUMBER, 1100)));
-		assertNotEquals(0, one);
+		for (DamagePosition position : DamagePosition.values())
+		{
+			DamageTaken two = freshHit(9);
+			int one = drawnPixels(draw(two, DamageLook.NUMBER, position, 1100));
+			two.add(HitsplatID.DAMAGE_ME, 9, 1000);
+			assertEquals(position.toString(), 2 * one, drawnPixels(draw(two, DamageLook.NUMBER, position, 1100)));
+			assertNotEquals(0, one);
+		}
 	}
 
-	private int edgeStrength(int amount)
+	private static DamageTaken freshHit(int amount)
 	{
 		DamageTaken fresh = new DamageTaken(id -> null);
-		fresh.add(HitsplatID.DAMAGE_ME, amount, 1000);
-		return alpha(draw(fresh, DamageLook.EDGES, 1100), VIEW.x, MIDDLE_Y);
+		fresh.add(amount == 0 ? HitsplatID.BLOCK_ME : HitsplatID.DAMAGE_ME, amount, 1000);
+		return fresh;
 	}
 
 	private static BufferedImage drawFresh(DamageLook look, int amount, long ageMs)
 	{
-		DamageTaken fresh = new DamageTaken(id -> null);
-		fresh.add(amount == 0 ? HitsplatID.BLOCK_ME : HitsplatID.DAMAGE_ME, amount, 1000);
-		return draw(fresh, look, 1000 + ageMs);
+		return draw(freshHit(amount), look, DamagePosition.CENTER, 1000 + ageMs);
 	}
 
 	private static int reddish(BufferedImage image)
 	{
 		return pixelsWhere(image, color -> color.getRed() > color.getBlue() + 60);
+	}
+
+	private static boolean isPaper(Color color)
+	{
+		return color.getRed() > 180 && color.getGreen() > 170 && color.getBlue() > 150;
 	}
 
 	private static int bluish(BufferedImage image)
@@ -222,14 +269,14 @@ public class DamageTakenTest
 
 	private BufferedImage draw(DamageLook look, long nowMs)
 	{
-		return draw(damage, look, nowMs);
+		return draw(damage, look, DamagePosition.CENTER, nowMs);
 	}
 
-	private static BufferedImage draw(DamageTaken damage, DamageLook look, long nowMs)
+	private static BufferedImage draw(DamageTaken damage, DamageLook look, DamagePosition position, long nowMs)
 	{
 		BufferedImage image = new BufferedImage(VIEW.x + VIEW.width + 10, VIEW.y + VIEW.height + 10, BufferedImage.TYPE_INT_ARGB);
 		Graphics2D graphics = image.createGraphics();
-		damage.draw(graphics, VIEW, look, HITPOINTS, nowMs);
+		damage.draw(graphics, VIEW, look, position, HITPOINTS, nowMs);
 		graphics.dispose();
 		return image;
 	}
@@ -242,11 +289,6 @@ public class DamageTakenTest
 		graphics.fillRect(0, 0, 24, 23);
 		graphics.dispose();
 		return image;
-	}
-
-	private static int alpha(BufferedImage image, int x, int y)
-	{
-		return image.getRGB(x, y) >>> 24;
 	}
 
 	private static boolean isAnythingDrawn(BufferedImage image)

@@ -68,20 +68,24 @@ You cannot enter eye view during a cutscene, only leave it. The minimap does not
 |---|---|
 | **Crosshair** | A dot in the middle, a ring in eye view. |
 | **Action label** | Names what a click would do, next to the cursor. Core *Tooltips* does the same: use one of them. |
-| **Damage taken** | How you see the hits you take. *Number* and *Splat*: at the bottom of the screen, as a number or as the game's own splat. *Edges*: the sides of the screen turn red, more for a bigger hit, and not at all for a block. The others show the latest hit around the crosshair, red for damage and blue for a block. |
+| **Damage taken** | How you see the hits you take, red for damage and blue for a block. The looks are below. |
+| **Damage position** | *Center*: on the crosshair. *Below*: just under it. *Bottom*: at the bottom of the screen. |
 | **Hide your character** | Only on your own screen. In eye view your character is always hidden. |
 
-**The looks around the crosshair.** "Big" means compared with your own hitpoints: half of them in one hit is the most a look can show.
+**The looks.** A big hit is one that takes half of your hitpoints or more: no look shows more than that.
 
 | Look | What you see |
 |---|---|
-| **Ring** | A circle that closes in, with the number. |
 | **Enso** | A circle in one brush stroke, left open. A bigger hit is a heavier brush. |
 | **Ripple** | Rings spreading as from a drop in water: one for a small hit, up to three for a big one. |
 | **Seal** | A small red stamp with the number in it. A block is only its outline. |
-| **Dial** | A scale. The marks that light up show how big the hit is. |
-| **Dot** | One dot and no number. Its size is the hit. |
-| **Line** | A line that closes to its middle. Its length is the hit. |
+| **Dot** | A round stamp with the number in it. A bigger hit is a bigger dot. |
+| **Line** | A line that closes to its middle. A bigger hit is a longer line. |
+| **Splat** | The game's own splat. |
+| **Number** | Only the number. |
+
+In the center, *Enso*, *Ripple* and *Line* go around the crosshair, and the others take its place for a second. *Splat* and *Number* show several hits at once,
+the others only the latest.
 
 ## Advanced
 
@@ -116,7 +120,7 @@ You cannot enter eye view during a cutscene, only leave it. The minimap does not
 
 ## Changed on 2026-12-28
 
-37 settings became 26, the close-up in dialogues then added 2, and one more was removed on 2026-12-29: 27 in all. Saved values carry over, except for the three marked *new*, which start at their default. The defaults are now the values the
+37 settings became 26, the close-up in dialogues then added 2, and on 2026-12-29 one more was removed and *Damage position* added: 28 in all. Saved values carry over, except for the three marked *new*, which start at their default. The defaults are now the values the
 operator plays with; a value you have already saved stays as it is.
 
 | Was | Now |

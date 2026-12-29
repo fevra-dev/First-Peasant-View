@@ -68,11 +68,11 @@ class EyeKeyListener implements KeyListener
 		owner = ownerOfNewPress(e);
 		if (owner == Owner.PLUGIN)
 		{
-			plugin.eyeKey.pressed(plugin.nowForKeysMs());
+			plugin.eyeKey.pressed(plugin.clockMs());
 		}
 		else if (owner == Owner.CHAT_UNTIL_HELD)
 		{
-			plugin.eyeKey.pressedIntoChat(plugin.nowForKeysMs());
+			plugin.eyeKey.pressedIntoChat(plugin.clockMs());
 		}
 	}
 
@@ -104,7 +104,7 @@ class EyeKeyListener implements KeyListener
 	{
 		if (owner == Owner.PLUGIN || owner == Owner.CHAT_UNTIL_HELD)
 		{
-			plugin.eyeKey.released(plugin.nowForKeysMs());
+			plugin.eyeKey.released(plugin.clockMs());
 		}
 		owner = Owner.NOBODY;
 		swallowing = false;
